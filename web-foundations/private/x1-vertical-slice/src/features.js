@@ -33,3 +33,26 @@ export function formatTime(seconds) {
   const value = Math.floor(clamp(seconds, 0, Number.MAX_SAFE_INTEGER));
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
 }
+
+// Designed: adaptive level follower. Each reading is divided by its own recent peak, so a
+// quiet ambient recording still drives the engine while a loud one does not saturate it.
+// The peak decays with a release time constant (seconds, not frames); the floor stops
+// near-silent noise from being amplified to full scale. Output stays a relative 0–1 level.
+export const LEVEL_FLOORS = Object.freeze({ rms: 0.12, bass: 0.06, mid: 0.06, high: 0.04 });
+export function createLevelFollower({ release = 8, floors = LEVEL_FLOORS } = {}) {
+  const peaks = { ...floors };
+  return {
+    reset() { Object.assign(peaks, floors); },
+    peaks: () => ({ ...peaks }),
+    update(raw, delta) {
+      const decay = Math.exp(-clamp(delta, 0, 0.1) / release);
+      const levels = {};
+      for (const name of Object.keys(floors)) {
+        const value = clamp(raw?.[name]);
+        peaks[name] = Math.max(value, floors[name], peaks[name] * decay);
+        levels[name] = clamp(value / peaks[name]);
+      }
+      return levels;
+    },
+  };
+}

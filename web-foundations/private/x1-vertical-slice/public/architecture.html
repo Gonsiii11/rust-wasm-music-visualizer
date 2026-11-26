@@ -1,66 +1,38 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>From sound to sculpture — Tidal Orrery</title><link rel="icon" href="data:,"><style>
-:root{color-scheme:dark;background:#090f10;color:#eef5ef;font:17px/1.65 system-ui,sans-serif}*{box-sizing:border-box}body{max-width:76ch;margin:auto;padding:32px 24px 64px}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1;font-weight:500}h2{margin-top:2em;font-size:1.3rem}a{color:#8fe9b7;text-underline-offset:4px}code{color:#e5b778;font-size:.9em;overflow-wrap:anywhere}li{margin:.6em 0}:focus-visible{outline:3px solid #e5b778;outline-offset:4px}table{width:100%;border-collapse:collapse}td,th{padding:12px 6px;text-align:left;border-bottom:1px solid #38524a}p{color:#c0d1c8}footer{margin-top:3em;font-size:.85rem}
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Del sonido al motor — Motor en corte</title><link rel="icon" href="data:,"><style>
+:root{color-scheme:dark;background:#0b0d0f;color:#f1efe9;font:17px/1.65 system-ui,sans-serif}*{box-sizing:border-box}body{max-width:78ch;margin:auto;padding:32px 24px 64px}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1;font-weight:500}h2{margin-top:2em;font-size:1.3rem}a{color:#ffb35c;text-underline-offset:4px}code{color:#8fd3ff;font-size:.9em;overflow-wrap:anywhere}li{margin:.6em 0}:focus-visible{outline:3px solid #8fd3ff;outline-offset:4px}.table{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:12px 6px;text-align:left;vertical-align:top;border-bottom:1px solid #3a3f44}p{color:#cfcbc2}pre{overflow-x:auto;background:#14171a;padding:16px;border-radius:6px}footer{margin-top:3em;font-size:.85rem}
 </style></head><body>
-<a href="./">Return to the instrument</a>
-<h1>From sound to sculpture</h1>
-<p>Tidal Orrery is a kinetic sculpture driven by your recording. The mappings are <strong>Designed</strong>; feature readings are <strong>Computed</strong>. The sculpture does not simulate the physics of sound or planets.</p>
-<h2>Follow one frame</h2>
+<a href="./">Volver al instrumento</a>
+<h1>Del sonido al motor</h1>
+<p>Motor en corte es un cuatro cilindros en línea que la música hace funcionar. Las lecturas de audio son <strong>Computed</strong>; los mapeos y rangos son <strong>Designed</strong>. No es una simulación termodinámica ni un detector de beats: las bandas miden <em>energía</em>.</p>
+<h2>Un frame, de principio a fin</h2>
 <ol>
-<li><strong>The browser decodes your file.</strong> A local Blob URL gives an <code>HTMLAudioElement</code> access to the selected recording. There is no upload.</li>
-<li><strong>Web Audio measures the sound.</strong> The element feeds a gain node, then an analyser, then your speakers. Gain affects what you hear and what the sculpture sees. Mute sets gain to zero.</li>
-<li><strong>JavaScript normalizes four continuous features.</strong> RMS measures overall waveform energy. Low sums frequency-bin power from 35–250 Hz, mid from 250–2000 Hz, and high from 2–10 kHz. Each becomes a number between zero and one. The readings are relative, not calibrated decibels.</li>
-<li><strong>A small rhythm tracker estimates tempo.</strong> <code>src/rhythm.js</code> compares repeated low-band rises against an adaptive <code>baseline × thresholdFactor</code>. It emits a bounded <code>bpm</code> estimate and a short <code>beatPulse</code>. This is an explainable onset detector, not a metronome or production-grade tempo engine.</li>
-<li><strong>Rust smooths and maps numbers.</strong> JavaScript supplies each previous value, the new feature, and elapsed seconds. Rust returns a smooth value, then maps it into a bounded visual range. Rust owns no browser resources.</li>
-<li><strong>Three.js renders the result.</strong> Hinges open, the core expands, materials change colour by band, and beat pulses brighten the marker and moon. A perspective camera, lit materials, depth testing and shadows make their spatial relationships visible.</li>
+<li><strong>El navegador decodifica el archivo.</strong> Una URL Blob local alimenta un <code>HTMLAudioElement</code>. No se sube nada.</li>
+<li><strong>Web Audio mide.</strong> Elemento → <code>GainNode</code> → <code>AnalyserNode</code> → altavoces. La ganancia cambia lo que oyes y lo que ve el motor.</li>
+<li><strong>JavaScript calcula cuatro lecturas (Computed).</strong> RMS y energía de graves (35–250 Hz), medios (250–2000 Hz) y agudos (2–10 kHz), de 0 a 1.</li>
+<li><strong>Un seguidor de nivel (Designed) las hace relativas.</strong> Cada lectura se divide por su propio pico reciente, que cae con una constante de 8 s, con un suelo mínimo para no amplificar ruido. Así una pista tranquila también mueve el motor.</li>
+<li><strong>Rust suaviza y simula.</strong> El host guarda el estado (ángulo, rpm, calor, llama) y se lo pasa a Rust en cada frame. Rust devuelve el siguiente estado, siempre finito y acotado.</li>
+<li><strong>Three.js dibuja.</strong> El GLB (cigüeñal, bielas y pistones) se mueve con su propia animación en pausa, colocada según el ángulo. Bloque, culata, colector y bujías son geometría propia, abierta por un plano de recorte con depth test real.</li>
 </ol>
-<h2>Every Rust function</h2>
-<table><thead><tr><th>Function</th><th>Beginner's explanation</th></tr></thead><tbody>
-<tr><td><code>unit(value)</code></td><td>Internal guard: keep a number in 0–1. Invalid numbers become zero.</td></tr>
-<tr><td><code>smooth(previous, input, delta_seconds, tau_seconds)</code></td><td>Move toward the new value gently. Tau is the time to cover about 63% of the remaining distance. Using seconds makes the response comparable at different refresh rates. A frame gap is capped at 0.1 seconds.</td></tr>
-<tr><td><code>aperture(rms)</code></td><td>Turn energy into a hinge angle between 0.12 and 1.22 radians.</td></tr>
-<tr><td><code>core_scale(bass)</code></td><td>Turn bass into a scale multiplier between 0.72 and 1.30.</td></tr>
-<tr><td><code>radiance(high)</code></td><td>Turn high-frequency energy into emissive intensity between 0.15 and 1.25.</td></tr>
-</tbody></table>
-<p>There is no hidden global state. Reset means setting the previous values to zero. Native Rust tests and a real Wasm test exercise the same API.</p>
-<h2>Time, silence and motion</h2>
-<p>Audio time explains the music relationship; a separate authored motion clock keeps the sculpture gently orbiting when playback is paused. Identical motion time and feature values give identical geometry. Live analyser samples can differ across browser schedules, so this is not sample-accurate synchronization. Reduced motion fixes spatial animation and retains slowly smoothed lighting.</p>
-<h2>Your student visualizer</h2>
-<p>The implemented module exports <code>createVisualizer({ scene, THREE, features, options })</code>. It creates one owned group and returns <code>update({ values, time, motionTime, delta, reducedMotion })</code>, <code>resize({ width, height, pixelRatio })</code> and <code>dispose()</code>.</p>
-<table><thead><tr><th>Feature</th><th>Meaning</th><th>Suggested visual use</th></tr></thead><tbody>
-<tr><td><code>features.rms</code></td><td>relative overall energy</td><td>global scale or aperture</td></tr>
-<tr><td><code>features.bass</code></td><td>35–250 Hz</td><td>weight, expansion, warm colour</td></tr>
-<tr><td><code>features.mid</code></td><td>250–2000 Hz</td><td>rotation, deformation, hue</td></tr>
-<tr><td><code>features.high</code></td><td>2–10 kHz</td><td>emissive light, edge colour, sparkle</td></tr>
-<tr><td><code>features.bpm</code></td><td>bounded onset-based estimate</td><td>tempo label or phase choice</td></tr>
-<tr><td><code>features.beatPulse</code></td><td>short 0–1 onset pulse</td><td>ring burst, flash, bounded accent</td></tr>
-</tbody></table>
-<pre><code>export function createVisualizer({ scene, THREE, features, options }) {
-  const root = new THREE.Group();
-  scene.add(root);
-  return {
-    update({ time, motionTime, delta, reducedMotion }) {
-      root.rotation.y = motionTime * 0.2 + features.mid * time * 0.1;
-      // Map bass, mid, high and beatPulse deliberately.
-    },
-    resize() {},
-    dispose() { scene.remove(root); },
-  };
-}</code></pre>
-<h3>How to read this factory</h3>
-<ol>
-<li><code>export function</code> makes the module’s entry point importable by the host. The host calls this once after it has created the shared scene.</li>
-<li><code>{ scene, THREE, features, options }</code> is the dependency boundary. The host supplies the scene graph, the Three.js namespace, the live analysis object and optional configuration. The module does not create a second audio graph.</li>
-<li><code>new THREE.Group()</code> creates the module’s ownership boundary. Every mesh, light and listener created by the module belongs under this group.</li>
-<li><code>update(...)</code> runs once per animation frame. Use <code>features</code> for sound, <code>time</code> for media position, <code>motionTime</code> for authored continuous motion, and <code>reducedMotion</code> to suppress spatial animation.</li>
-<li><code>resize(...)</code> is for module-specific resources such as shader resolution. The host still owns the camera and renderer size.</li>
-<li><code>dispose()</code> is the cleanup promise: remove the group and release every resource created by the module exactly once.</li>
-</ol>
-<p>Read the complete reference implementation in <a href="https://github.com/ruvebal/rust-wasm-music-visualizer/blob/main/web-foundations/private/x1-vertical-slice/src/visualizers/tidal-orrery.js"><code>src/visualizers/tidal-orrery.js</code></a>. Continue with <a href="https://ruvebal.github.io/web-atelier-udit/lessons/en/rust-wasm-music-visualizer/l1-rust-browser-boundary/">L1 · Rust/browser boundary</a> for the host contract, <a href="https://ruvebal.github.io/web-atelier-udit/lessons/en/rust-wasm-music-visualizer/l2-audio-features/">L2 · audio features</a> for <code>features</code>, <a href="https://ruvebal.github.io/web-atelier-udit/lessons/en/rust-wasm-music-visualizer/l3-gpu-3d/">L3 · GPU/3D</a> for the owned scene, and <a href="https://ruvebal.github.io/web-atelier-udit/lessons/en/rust-wasm-music-visualizer/l4-clocks-controls/">L4 · clocks and controls</a> for <code>time</code>, <code>motionTime</code> and interaction.</p>
-<ul><li>Read the smoothed normalized features and bounded values. Modify only your group's objects and resources.</li><li>The host owns the scene, renderer, camera, audio, and animation loop. Do not create a second loop or audio graph.</li><li>Resize updates only module-specific resources such as shader resolution; the host updates the camera and canvas.</li><li>Dispose removes the group and frees each owned geometry, material, texture and listener once. Shared geometry must not be freed twice.</li></ul>
-<p>Replace the module import in <code>src/main.js</code> to build your own. Runtime URL plugin loading is a <strong>future extension</strong>, not a finished plugin system. If you add a moon or satellite, attach it to an intentional group or wire; never let it float as an unexplained free object. Check that the full orbit clears the plinth and floor.</p>
-<h2>Research and extension boundary</h2>
-<p>The baseline includes beat estimation so students can inspect and test the complete path. FFT is useful but not mandatory for BPM: spectral flux plus autocorrelation, wavelet envelopes, or classical DSP libraries are valid research extensions. Tune and document the threshold factor, show one false positive or missed beat, and do not describe aubio as machine learning without evidence.</p>
-<p>Engineering lessons were adapted from the author's Vibrasolids / First Light project: explicit boundaries, audio-addressed time, resource cleanup and honest labels for designed mappings. No synthesis engine or research tables are included.</p>
-<footer>Rubén Vega Balbás, PhD · ruvebal@crea-comm.net · UDIT</footer>
+<h2>Cada función de Rust, en lenguaje llano</h2>
+<div class="table"><table><thead><tr><th>Función</th><th>Qué hace</th><th>Rango (Designed)</th></tr></thead><tbody>
+<tr><td><code>smooth(previous, input, delta, tau)</code></td><td>Acerca el valor anterior al nuevo: tras <code>tau</code> segundos ha recorrido un 63 % del camino. Usa segundos, no frames.</td><td>0–1</td></tr>
+<tr><td><code>engine_rpm(previous, rms, delta, character)</code></td><td>Las revoluciones persiguen <code>900 + rms·6600</code>. Suben deprisa (más o menos según el carácter) y bajan despacio. Al pasar de 7200 el limitador las hace rebotar unas 250 rpm.</td><td>900–7500 rpm</td></tr>
+<tr><td><code>crank_advance(angle, rpm, media_delta)</code></td><td>Avanza el ciclo de cuatro tiempos con el tiempo del audio. Si el tiempo salta (seek, valores raros, más de 0,25 s) no avanza.</td><td>0–4π rad (720°)</td></tr>
+<tr><td><code>crank_seed(time)</code></td><td>Ángulo de arranque tras un salto o reinicio. El mismo tiempo da siempre el mismo ángulo; <code>crank_seed(0) = 0</code>.</td><td>0–4π rad</td></tr>
+<tr><td><code>combustion(angle, cylinder, bass)</code></td><td>Destello de cada cilindro justo tras su punto muerto superior, en orden 1‑3‑4‑2, que se apaga en unos 60°. Escala con <code>bass^1.5</code>. Cilindros fuera de 0–3 → 0.</td><td>0–1</td></tr>
+<tr><td><code>spark(high)</code></td><td>Chispas: nada por debajo de 0,15 de agudos; por encima, curva cuadrática.</td><td>0–1</td></tr>
+<tr><td><code>heat(previous, rms, delta)</code></td><td>Calor del colector: se calienta en ≈4 s y se enfría en ≈8 s.</td><td>0–1</td></tr>
+<tr><td><code>flame(previous, bass, rms, delta, character)</code></td><td>Llama del escape con histéresis: se enciende con graves y energía muy altos y no se apaga hasta que los graves bajan claramente. Así no parpadea.</td><td>0–1</td></tr>
+</tbody></table></div>
+<p>No hay estado global oculto ni asignación de memoria. Entradas <code>NaN</code>, infinitas o negativas se tratan como silencio. Los mismos tests se ejecutan en Rust nativo y sobre el binario Wasm.</p>
+<h2>Tiempo, pausa y saltos</h2>
+<p>El cigüeñal avanza con <code>media_delta = currentTime − tiempo anterior</code>. En pausa ese delta es 0, así que el motor se congela. Al saltar, reiniciar, cambiar de pista o volver de una pestaña oculta, el host reinicia el estado con <code>crank_seed(time)</code>, 900 rpm, calor 0 y llama 0. La cámara tiene su propio reloj y deriva despacio aunque el audio esté en pausa.</p>
+<h2>El módulo del visualizador</h2>
+<p><code>createVisualizer({ scene, THREE, features, options })</code> crea un único grupo <code>'Engine Cutaway'</code> y devuelve <code>update({ values, time, motionTime, delta, reducedMotion })</code>, <code>resize(...)</code> y <code>dispose()</code>. No toca el fondo, la cámara ni el bucle de animación del host. <code>dispose()</code> libera geometrías, materiales, texturas, mapas de sombra y el <code>AnimationMixer</code> exactamente una vez.</p>
+<pre><code>archivo → HTMLAudioElement → GainNode → AnalyserNode → features.js (Computed)
+        → seguidor de nivel (Designed) → Rust: smooth + simulación del motor
+        → values { angle, rpm, heat, flame, combustion[4], spark, cut, character }
+        → engine-cutaway.js → Three.js / WebGL2 (depth test + clippingPlanes)</code></pre>
+<footer><p>Modelo “Rigged 4-Cylinder Engine (FREE)” de david.gnzlv, CC BY 4.0. Plantilla X1 / Tidal Orrery de Rubén Vega Balbás, UDIT. Three.js, MIT.</p></footer>
 </body></html>

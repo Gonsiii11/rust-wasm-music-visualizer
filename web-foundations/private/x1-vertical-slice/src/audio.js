@@ -11,23 +11,23 @@ export class AudioTransport {
     this.gain = 0.7;
     this.muted = false;
     this.state = 'ready';
-    this.name = 'Studio test tone';
-    this.message = 'Test tone ready. Choose a local track or press Play.';
+    this.name = 'Tono de prueba de estudio';
+    this.message = 'Tono de prueba listo. Elige una pista local o pulsa Reproducir.';
     this.pending = false;
     this.generation = 0;
     this.events = new AbortController();
     const listen = (type, fn) => this.audio.addEventListener(type, fn, { signal: this.events.signal });
     listen('loadedmetadata', () => this.notify());
     listen('timeupdate', () => this.notify());
-    listen('playing', () => { this.state = 'playing'; this.message = `Playing ${this.name}`; this.notify(); });
-    listen('waiting', () => { if (!this.audio.paused) { this.state = 'loading'; this.message = 'Buffering audio…'; this.notify(); } });
-    listen('pause', () => { if (this.state === 'playing' || this.state === 'loading') { this.state = 'paused'; this.message = 'Paused'; this.notify(); } });
-    listen('ended', () => { this.state = 'ended'; this.message = 'Track ended. Play to start again.'; this.notify(); });
+    listen('playing', () => { this.state = 'playing'; this.message = `Sonando: ${this.name}`; this.notify(); });
+    listen('waiting', () => { if (!this.audio.paused) { this.state = 'loading'; this.message = 'Cargando audio…'; this.notify(); } });
+    listen('pause', () => { if (this.state === 'playing' || this.state === 'loading') { this.state = 'paused'; this.message = 'En pausa'; this.notify(); } });
+    listen('ended', () => { this.state = 'ended'; this.message = 'La pista ha terminado. Pulsa Reproducir para empezar de nuevo.'; this.notify(); });
     listen('error', () => {
       this.generation++;
       this.pending = false;
       this.state = 'error';
-      this.message = 'Cannot decode this file. Choose another audio file or use the test tone.';
+      this.message = 'No se puede decodificar este archivo. Elige otro archivo de audio o usa el tono de prueba.';
       this.notify();
     });
     listen('seeking', () => this.onDiscontinuity());
@@ -52,7 +52,7 @@ export class AudioTransport {
       this.volume.gain.value = this.muted ? 0 : this.gain;
     }
     await this.context.resume();
-    if (this.context.state !== 'running') throw Error('Audio could not start. Press Play to retry.');
+    if (this.context.state !== 'running') throw Error('El audio no pudo arrancar. Pulsa Reproducir para reintentar.');
   }
 
   async toggle() {
@@ -62,14 +62,14 @@ export class AudioTransport {
       this.pending = false;
       this.audio.pause();
       this.state = 'paused';
-      this.message = 'Paused';
+      this.message = 'En pausa';
       this.notify();
       return;
     }
     const token = ++this.generation;
     this.pending = true;
     this.state = 'loading';
-    this.message = 'Starting audio…';
+    this.message = 'Arrancando el audio…';
     this.notify();
     try {
       await this.prepare();
@@ -78,7 +78,7 @@ export class AudioTransport {
     } catch (error) {
       if (token !== this.generation || this.disposed) return;
       this.state = 'error';
-      this.message = `Audio unavailable: ${error.message}. Choose another file or retry Play.`;
+      this.message = `Audio no disponible: ${error.message}. Elige otro archivo o vuelve a pulsar Reproducir.`;
     } finally {
       if (token === this.generation) { this.pending = false; this.notify(); }
     }
@@ -88,7 +88,7 @@ export class AudioTransport {
     if (!file) return false;
     const plausible = file.type.startsWith('audio/') || (!file.type && /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(file.name));
     if (!file.size || !plausible) {
-      this.message = 'Choose a non-empty audio file (MP3, WAV, Ogg, M4A or FLAC).';
+      this.message = 'Elige un archivo de audio no vacío (MP3, WAV, Ogg, M4A o FLAC).';
       this.notify();
       return false;
     }
@@ -107,12 +107,12 @@ export class AudioTransport {
     this.audio.load();
     if (oldUrl) URL.revokeObjectURL(oldUrl);
     this.state = 'ready';
-    this.message = `Ready: ${name}`;
+    this.message = `Listo: ${name}`;
     this.onDiscontinuity();
     this.notify();
   }
 
-  useFixture() { this.replace(this.fixtureUrl, 'Studio test tone'); }
+  useFixture() { this.replace(this.fixtureUrl, 'Tono de prueba de estudio'); }
   useThaisTheme(url) { this.replace(url, 'Thais Theme · Owls'); }
   setLoop(value) { this.audio.loop = Boolean(value); this.notify(); }
   setGain(value) { this.gain = clamp(value); this.applyGain(); }
@@ -139,7 +139,7 @@ export class AudioTransport {
     this.muted = false;
     this.audio.loop = false;
     this.state = this.audio.error ? 'error' : 'ready';
-    this.message = this.audio.error ? 'Choose another audio file or use the test tone.' : 'Reset. Press Play when ready.';
+    this.message = this.audio.error ? 'Elige otro archivo de audio o usa el tono de prueba.' : 'Reiniciado. Pulsa Reproducir cuando quieras.';
     this.applyGain();
     this.onDiscontinuity();
   }

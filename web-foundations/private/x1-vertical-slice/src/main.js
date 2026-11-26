@@ -1,34 +1,69 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AudioTransport } from './audio.js';
-import { clamp, formatTime, silence } from './features.js';
-import { BeatTracker } from './rhythm.js';
-import { createVisualizer } from './visualizers/tidal-orrery.js';
+import { clamp, createLevelFollower, formatTime, silence } from './features.js';
+import { createVisualizer } from './visualizers/engine-cutaway.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
+const params = new URLSearchParams(location.search);
 const events = new AbortController();
 const listen = (target, type, callback) => target.addEventListener(type, callback, { signal: events.signal });
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 $('motion').checked = motionPreference.matches;
-let kernel, renderer, orbit, visualizer, fatalError;
+const KERNEL_EXPORTS = ['smooth', 'engine_rpm', 'crank_advance', 'crank_seed', 'combustion', 'spark', 'heat', 'flame'];
+const CHARACTERS = ['Tranquilo', 'Deportivo', 'Carreras'];
+const DEFAULT_CUT = 70;
+const DEFAULT_CHARACTER = 1;
+const IDLE_RPM = 900;
+let kernel, renderer, orbit, visualizer, environment, fatalError;
+let modelSource = 'pending', modelNotice = 'Cargando modelo del motor…', modelNoticeIsError = false;
 let disposed = false;
 let contextLost = false;
 let smoothed = silence();
+// features: raw Computed readings. levels: Designed relative levels (follower + Rust smoothing).
 const features = silence();
-const rhythm = new BeatTracker();
-let values = { aperture: 0.12, coreScale: 0.72, radiance: 0.15 };
+const levels = silence();
+const follower = createLevelFollower();
+// Engine state lives in the host; Rust receives it as `previous` every frame.
+const engine = { angle: 0, rpm: IDLE_RPM, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0 };
+let previousMediaTime = 0;
+let values = engineValues();
 let lastFrame = performance.now();
 let motionTime = 0;
 let frameCount = 0, fpsStart = lastFrame, lastReadout = 0, fps = 0, frameId;
 let cameraAngle = 24 * Math.PI / 180;
+// Dynamic resolution (Designed): slow devices render fewer pixels instead of dropping frames.
+let renderScale = 1, slowFrames = 0, fastFrames = 0;
+const cameraTarget = new THREE.Vector3(0.6, 1.05, -0.2);
+let cameraRadius = 3.2;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#090f10');
-scene.fog = new THREE.Fog('#090f10', 12, 28);
-const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
+scene.background = new THREE.Color('#0b0d0f');
+scene.fog = new THREE.Fog('#0b0d0f', 14, 32);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
 
-function clearHistory() { smoothed = silence(); rhythm.reset(); Object.assign(features, silence(), { bpm: 0, beatPulse: 0 }); }
+function engineValues() {
+  return {
+    angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame,
+    combustion: [...engine.combustion], spark: engine.spark,
+    cut: Number($('cut').value) / 100, character: Number($('character').value),
+  };
+}
+/** Seek, restart, track change and hidden tabs are discontinuities: reseed, never replay. */
+function clearHistory() {
+  smoothed = silence();
+  follower.reset();
+  Object.assign(features, silence());
+  Object.assign(levels, silence());
+  const time = transport?.audio.currentTime || 0;
+  previousMediaTime = time;
+  Object.assign(engine, { angle: kernel ? kernel.crank_seed(time) : 0, rpm: IDLE_RPM, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0 });
+  values = engineValues();
+}
 const transport = new AudioTransport({
   fixtureUrl: `${import.meta.env.BASE_URL}audio/fixture-tone.wav`,
   onChange: renderTransport,
@@ -37,14 +72,16 @@ const transport = new AudioTransport({
 
 function renderTransport() {
   $('track-name').textContent = transport.name;
-  $('status').textContent = fatalError || (!kernel ? 'Loading Rust/Wasm…' : transport.message);
+  $('status').textContent = fatalError || (!kernel ? 'Cargando Rust/Wasm…' : transport.message);
   $('status').classList.toggle('error', Boolean(fatalError) || transport.state === 'error');
-  $('play').disabled = !kernel || !renderer || contextLost || Boolean(fatalError);
-  $('play').textContent = transport.pending ? 'Cancel' : transport.playing ? 'Pause' : 'Play';
+  $('model-status').textContent = modelNotice;
+  $('model-status').classList.toggle('error', modelNoticeIsError);
+  $('play').disabled = !kernel || !renderer || !visualizer || contextLost || Boolean(fatalError);
+  $('play').textContent = transport.pending ? 'Cancelar' : transport.playing ? 'Pausa' : 'Reproducir';
   $('stage-play').textContent = $('play').textContent;
   $('stage-play').disabled = $('play').disabled;
   $('mute').setAttribute('aria-pressed', String(transport.muted));
-  $('mute').textContent = transport.muted ? 'Unmute' : 'Mute';
+  $('mute').textContent = transport.muted ? 'Activar sonido' : 'Silenciar';
   $('gain').value = String(transport.gain);
   $('gain-output').textContent = `${Math.round(transport.gain * 100)}%`;
   $('loop').checked = transport.audio.loop;
@@ -52,28 +89,45 @@ function renderTransport() {
   $('seek').disabled = !transport.duration;
   $('seek').value = String(transport.audio.currentTime);
   $('seek-output').textContent = `${formatTime(transport.audio.currentTime)} / ${formatTime(transport.duration)}`;
-  $('seek').setAttribute('aria-valuetext', `${formatTime(transport.audio.currentTime)} of ${formatTime(transport.duration)}`);
+  $('seek').setAttribute('aria-valuetext', `${formatTime(transport.audio.currentTime)} de ${formatTime(transport.duration)}`);
+}
+
+function renderCut() {
+  $('cut-output').textContent = `${$('cut').value}%`;
+  $('cut').setAttribute('aria-valuetext', `Corte abierto al ${$('cut').value}%`);
+}
+function renderCharacter() { $('character-output').textContent = CHARACTERS[Number($('character').value)]; }
+function setCut(percent) {
+  $('cut').value = String(clamp(Math.round(percent / 10) * 10, 0, 100));
+  renderCut();
 }
 
 function centerCamera() {
   cameraAngle = 24 * Math.PI / 180;
   $('angle').value = '24';
   $('angle-output').textContent = '24°';
-  if (orbit) orbit.target.set(0, 0.1, 0);
+  if (orbit) orbit.target.copy(cameraTarget);
   placeCamera(0);
   orbit?.update();
 }
+/** Frame the model's bounding sphere in whichever field of view is narrower. */
+function cameraDistance() {
+  const vertical = THREE.MathUtils.degToRad(camera.fov) / 2;
+  const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+  return cameraRadius / Math.sin(Math.min(vertical, horizontal)) * 1.08;
+}
 function placeCamera(offset) {
-  const distance = camera.aspect < 0.9 ? 10.5 : 8.3;
+  const distance = cameraDistance();
   const angle = cameraAngle + offset;
-  camera.position.set(Math.sin(angle) * distance, 3.25, Math.cos(angle) * distance);
-  camera.lookAt(0, 0.1, 0);
+  camera.position.set(cameraTarget.x + Math.sin(angle) * distance * 0.94, cameraTarget.y + distance * 0.34, cameraTarget.z + Math.cos(angle) * distance * 0.94);
+  camera.lookAt(cameraTarget);
+  if (orbit) { orbit.minDistance = distance * 0.45; orbit.maxDistance = distance * 1.6; }
 }
 function resize() {
   if (!renderer || disposed) return;
   const { width, height } = canvas.getBoundingClientRect();
   if (!width || !height) return;
-  const pixelRatio = Math.min(devicePixelRatio, 1.5);
+  const pixelRatio = Math.min(devicePixelRatio, 1.5) * renderScale;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
@@ -86,25 +140,69 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  $('fps-readout').textContent = 'WebGL2 ready';
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.localClippingEnabled = true; // The cutaway uses per-material clipping planes.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  environment = pmrem.fromScene(room, 0.04);
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.55;
+  room.dispose();
+  pmrem.dispose();
+  $('fps-readout').textContent = 'WebGL2 listo';
   orbit = new OrbitControls(camera, canvas);
   orbit.enablePan = false;
   orbit.enableDamping = false; // Deliberate input stops immediately; no frame-based inertia.
-  orbit.minDistance = 5.5;
-  orbit.maxDistance = 13;
-  orbit.minPolarAngle = 0.35;
-  orbit.maxPolarAngle = Math.PI / 2 - 0.02;
+  orbit.minPolarAngle = 0.25;
+  orbit.maxPolarAngle = Math.PI / 2 - 0.04;
   orbit.addEventListener('start', () => { $('drift').checked = false; });
-  visualizer = createVisualizer({ scene, THREE, features, options: {} });
   centerCamera();
 } catch {
-  fatalError = 'WebGL2 is unavailable. Try a browser with hardware acceleration, then reload.';
+  fatalError = 'WebGL2 no está disponible. Prueba un navegador con aceleración por hardware y recarga.';
   $('render-error').hidden = false;
   $('render-error').textContent = fatalError;
 }
+
+/** The GLB is optional: any failure falls back to the procedural rig with a readable notice. */
+async function loadModel() {
+  const url = params.get('model') ?? `${import.meta.env.BASE_URL}models/engine.glb`;
+  let model;
+  try {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    model = await loader.loadAsync(url);
+    modelNotice = 'Modelo del motor: david.gnzlv, CC BY 4.0.';
+  } catch {
+    model = undefined;
+    modelNoticeIsError = true;
+    modelNotice = 'No se pudo cargar el modelo; se muestra la versión procedural.';
+  }
+  if (disposed || !renderer) return;
+  try {
+    visualizer = createVisualizer({ scene, THREE, features: levels, options: { model, cut: DEFAULT_CUT / 100 } });
+    // Warm-up frame: show every effect once so its geometry uploads and its shader compiles now,
+    // not as a stall on the first explosion (and so GPU memory counts are stable from the start).
+    visualizer.update({ values: { ...engineValues(), combustion: [1, 1, 1, 1], spark: 1, flame: 1, heat: 1 }, time: 0, motionTime: 0, delta: 0, reducedMotion: false });
+    renderer.render(scene, camera);
+    visualizer.update({ values: engineValues(), time: 0, motionTime: 0, delta: 0, reducedMotion: $('motion').checked });
+    const root = scene.getObjectByName('Engine Cutaway');
+    modelSource = root?.userData.source ?? 'procedural';
+    if (model && modelSource !== 'glb') {
+      modelNoticeIsError = true;
+      modelNotice = 'El modelo no tiene las piezas esperadas; se muestra la versión procedural.';
+    }
+    const bounds = root?.userData.bounds;
+    if (bounds) { cameraTarget.fromArray(bounds.center); cameraRadius = bounds.radius; }
+    centerCamera();
+    resize();
+  } catch (error) {
+    fatalError = `No se pudo construir la escena (${error.message}). Recarga la página.`;
+  }
+  renderTransport();
+}
+
 const observer = new ResizeObserver(resize);
 observer.observe(canvas);
 listen(canvas, 'webglcontextlost', (event) => {
@@ -112,7 +210,7 @@ listen(canvas, 'webglcontextlost', (event) => {
   contextLost = true;
   if (transport.playing || transport.pending) void transport.toggle();
   $('render-error').hidden = false;
-  $('render-error').textContent = 'Graphics were interrupted. Waiting for WebGL2 to recover…';
+  $('render-error').textContent = 'Los gráficos se han interrumpido. Esperando a que WebGL2 se recupere…';
   renderTransport();
 });
 listen(canvas, 'webglcontextrestored', () => {
@@ -133,6 +231,8 @@ listen($('gain'), 'input', () => transport.setGain(Number($('gain').value)));
 listen($('loop'), 'change', () => transport.setLoop($('loop').checked));
 listen($('mute'), 'click', () => transport.setMuted(!transport.muted));
 listen($('smoothing'), 'input', () => { $('smoothing-output').textContent = `${Number($('smoothing').value).toFixed(2)} s`; });
+listen($('cut'), 'input', renderCut);
+listen($('character'), 'input', renderCharacter);
 listen($('view-reset'), 'click', centerCamera);
 listen($('angle'), 'input', () => {
   cameraAngle = Number($('angle').value) * Math.PI / 180;
@@ -142,17 +242,20 @@ listen($('angle'), 'input', () => {
   orbit?.update();
 });
 function motionChanged() {
-  $('motion-note').textContent = $('motion').checked ? 'Still form. Sound changes the light.' : 'Drag to orbit. Scroll to explore.';
+  $('motion-note').textContent = $('motion').checked ? 'Motor quieto en pose de referencia. El sonido cambia la luz.' : 'Arrastra para orbitar. Rueda para acercar.';
   if ($('motion').checked) centerCamera();
 }
 listen($('motion'), 'change', motionChanged);
 listen(motionPreference, 'change', () => { $('motion').checked = motionPreference.matches; motionChanged(); });
 function reset() {
-  transport.reset();
   $('smoothing').value = '0.22';
   $('smoothing-output').textContent = '0.22 s';
   $('motion').checked = motionPreference.matches;
   $('drift').checked = true;
+  setCut(DEFAULT_CUT);
+  $('character').value = String(DEFAULT_CHARACTER);
+  renderCharacter();
+  transport.reset();
   clearHistory();
   motionChanged();
   centerCamera();
@@ -182,6 +285,7 @@ listen(document, 'keydown', (event) => {
     ' ': () => { if (!$('play').disabled) void transport.toggle(); },
     l: () => transport.setLoop(!transport.audio.loop),
     m: () => transport.setMuted(!transport.muted),
+    c: () => setCut(Number($('cut').value) + (event.shiftKey ? -10 : 10)),
     arrowleft: () => transport.seek(transport.audio.currentTime - 5),
     arrowright: () => transport.seek(transport.audio.currentTime + 5),
     arrowup: () => transport.setGain(transport.gain + 0.05),
@@ -191,7 +295,7 @@ listen(document, 'keydown', (event) => {
   };
   if (!actions[key]) return;
   event.preventDefault();
-  if (event.repeat && !key.startsWith('arrow')) return;
+  if (event.repeat && !key.startsWith('arrow') && key !== 'c') return;
   actions[key]();
 });
 listen(document, 'visibilitychange', () => { lastFrame = performance.now(); clearHistory(); });
@@ -203,14 +307,54 @@ async function loadKernel() {
     // ArrayBuffer also works on simple static hosts with an incorrect Wasm MIME type.
     const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
     if (disposed) return;
-    for (const name of ['smooth', 'aperture', 'core_scale', 'radiance']) {
-      if (typeof instance.exports[name] !== 'function') throw Error(`Missing kernel export: ${name}`);
+    for (const name of KERNEL_EXPORTS) {
+      if (typeof instance.exports[name] !== 'function') throw Error(`falta la exportación ${name}`);
     }
     kernel = instance.exports;
+    clearHistory();
   } catch (error) {
-    fatalError = `Rust/Wasm could not load (${error.message}). Run npm run build, serve over HTTP, and reload.`;
+    fatalError = `Rust/Wasm no se pudo cargar (${error.message}). Ejecuta npm run build, sirve por HTTP y recarga.`;
   }
   renderTransport();
+}
+
+/** One frame of the engine simulation. All state goes in and out through Rust. */
+function stepEngine(time, delta) {
+  // Media time drives the crank: paused audio → zero media delta → frozen crank.
+  const mediaDelta = transport.playing && !transport.audio.seeking ? time - previousMediaTime : 0;
+  previousMediaTime = time;
+  const character = Number($('character').value);
+  engine.rpm = kernel.engine_rpm(engine.rpm, levels.rms, delta, character);
+  engine.angle = kernel.crank_advance(engine.angle, engine.rpm, mediaDelta);
+  engine.heat = kernel.heat(engine.heat, levels.rms, delta);
+  engine.flame = kernel.flame(engine.flame, levels.bass, levels.rms, delta, character);
+  for (let i = 0; i < 4; i++) engine.combustion[i] = kernel.combustion(engine.angle, i, levels.bass);
+  engine.spark = kernel.spark(levels.high);
+}
+
+function renderReadouts() {
+  for (const name of ['rms', 'bass', 'mid', 'high']) {
+    $(`${name}-meter`).value = levels[name];
+    $(`${name}-output`).textContent = `${Math.round(levels[name] * 100)}%`;
+  }
+  const rpm = Math.round(engine.rpm / 10) * 10;
+  $('rpm-output').textContent = `${rpm.toLocaleString('es-ES')} rpm`;
+  // Tachometer: 0–8000 rpm over a 240° sweep starting at −120°.
+  $('tach-needle').style.transform = `rotate(${-120 + clamp(engine.rpm / 8000) * 240}deg)`;
+  document.querySelectorAll('.shift-lights span').forEach((light, i) => light.classList.toggle('on', engine.rpm >= 6000 + i * 300));
+}
+
+/** Two slow seconds lower the resolution one step (down to 50 %); four fast seconds raise it. */
+function adaptResolution() {
+  if (!transport.playing) return;
+  slowFrames = fps < 40 ? slowFrames + 1 : 0;
+  fastFrames = fps >= 57 ? fastFrames + 1 : 0;
+  const next = slowFrames >= 2 ? renderScale - 0.125 : fastFrames >= 4 ? renderScale + 0.125 : renderScale;
+  if (next >= 0.5 && next <= 1 && next !== renderScale) {
+    renderScale = next;
+    slowFrames = fastFrames = 0;
+    resize();
+  }
 }
 
 function animate(now) {
@@ -221,33 +365,32 @@ function animate(now) {
   motionTime += delta;
   if (document.hidden || contextLost) return;
   const time = transport.audio.currentTime || 0;
-  const raw = transport.features();
-  Object.assign(features, raw, rhythm.update({ ...raw, time, delta }));
+  Object.assign(features, transport.features());
+  const relative = follower.update(features, delta);
   if (kernel) {
     const tau = Math.max(Number($('smoothing').value), $('motion').checked ? 0.6 : 0.08);
-    for (const name of ['rms', 'bass', 'mid', 'high']) smoothed[name] = kernel.smooth(smoothed[name], features[name], delta, tau);
-    // The module receives only smoothed normalized features and bounded visual values.
-    Object.assign(features, smoothed);
-    values = { aperture: kernel.aperture(features.rms), coreScale: kernel.core_scale(features.bass), radiance: kernel.radiance(features.high) };
+    for (const name of ['rms', 'bass', 'mid', 'high']) smoothed[name] = kernel.smooth(smoothed[name], relative[name], delta, tau);
+    // The module receives only smoothed relative levels and bounded engine values.
+    Object.assign(levels, smoothed);
+    stepEngine(time, delta);
   }
+  values = engineValues();
   visualizer?.update({ values, time, motionTime, delta, reducedMotion: $('motion').checked });
   if ($('drift').checked && !$('motion').checked) {
-    placeCamera(Math.sin(time * 0.07) * features.rms * 0.12);
+    // Authored drift on the motion clock: keeps the camera alive while audio is paused.
+    placeCamera(Math.sin(motionTime * 0.05) * 0.12);
     orbit?.update();
   }
-  if (renderer) renderer.render(scene, camera);
+  if (renderer && visualizer) renderer.render(scene, camera);
   frameCount++;
   if (now - fpsStart >= 1000) {
     fps = Math.round(frameCount * 1000 / (now - fpsStart));
-    $('fps-readout').textContent = `${fps} FPS · WebGL2`;
+    adaptResolution();
+    $('fps-readout').textContent = `${fps} FPS · WebGL2${renderScale < 1 ? ` · resolución ${Math.round(renderScale * 100)} %` : ''}`;
     frameCount = 0; fpsStart = now;
   }
   if (now - lastReadout > 100) {
-    for (const name of ['rms', 'bass', 'mid', 'high']) {
-      $(`${name}-meter`).value = features[name];
-      $(`${name}-output`).textContent = `${Math.round(features[name] * 100)}%`;
-    }
-    $('bpm-output').textContent = features.bpm ? `${features.bpm} BPM` : '— BPM';
+    renderReadouts();
     lastReadout = now;
   }
 }
@@ -259,25 +402,34 @@ function dispose() {
   observer.disconnect();
   orbit?.dispose();
   visualizer?.dispose();
+  environment?.dispose();
   renderer?.dispose();
   transport.dispose();
   delete window.orreryTest;
+  delete window.engineSeed;
 }
 listen(window, 'pagehide', (event) => { if (!event.persisted) dispose(); });
 if (import.meta.hot) import.meta.hot.dispose(dispose);
-// Opt-in read-only diagnostics. No file contents or recording, inspired by First Light.
-if (new URLSearchParams(location.search).has('test')) {
+// Opt-in read-only diagnostics (?test). The name is kept so existing e2e helpers still work.
+if (params.has('test')) {
   window.orreryTest = () => ({
-    ready: Boolean(kernel && renderer), state: transport.state, playing: transport.playing,
+    ready: Boolean(kernel && renderer && visualizer), state: transport.state, playing: transport.playing,
     time: transport.audio.currentTime, motionTime, duration: transport.duration, gain: transport.gain,
-    loop: transport.audio.loop, muted: transport.muted, features: { ...features }, values: { ...values },
+    loop: transport.audio.loop, muted: transport.muted, features: { ...features }, levels: { ...levels }, values: engineValues(),
+    engine: { angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame, combustion: [...engine.combustion], spark: engine.spark },
+    modelSource, renderScale,
     reducedMotion: $('motion').checked, camera: camera.position.toArray(),
     drawCalls: renderer?.info.render.calls, geometries: renderer?.info.memory.geometries, fps,
     contextState: transport.context?.state, graphGain: transport.volume?.gain.value,
   });
+  // Read-only access to the deterministic seed so tests can check seek behaviour.
+  window.engineSeed = (time) => kernel?.crank_seed(time);
 }
+renderCut();
+renderCharacter();
 resize();
 motionChanged();
 renderTransport();
 void loadKernel();
+void loadModel();
 frameId = requestAnimationFrame(animate);
