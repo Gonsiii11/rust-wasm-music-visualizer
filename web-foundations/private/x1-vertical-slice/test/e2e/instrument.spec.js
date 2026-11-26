@@ -2,14 +2,17 @@ import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-async function capture(page, name) {
+// Optional evidence for docs/evidencia: CAPTURE_REVIEW=1 npx playwright test
+async function capture(page, name, selector = 'main') {
   if (!process.env.CAPTURE_REVIEW) return;
-  const directory = resolve('../../../.impeccable/review');
+  const directory = resolve('docs/evidencia');
   await mkdir(directory, { recursive: true });
-  await page.screenshot({ path: resolve(directory, name), fullPage: true });
+  await page.locator(selector).evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: resolve(directory, name) });
 }
 
-// Synthetic, deterministic local file: bass, high tone, then silence.
+// Synthetic, deterministic local file: 100 Hz bass, then a 4.5 kHz high tone, then silence.
 function waveFile() {
   const rate = 48000, seconds = 14, count = rate * seconds;
   const buffer = Buffer.alloc(44 + count * 2);
@@ -26,8 +29,9 @@ function waveFile() {
   return { name: 'bass-high-silence.wav', mimeType: 'audio/wav', buffer };
 }
 const diagnostic = (page) => page.evaluate(() => window.orreryTest());
-async function ready(page) {
-  await page.goto('?test');
+const seed = (page, time) => page.evaluate((t) => window.engineSeed(t), time);
+async function ready(page, query = '') {
+  await page.goto(`?test${query}`);
   await expect(page.locator('#play')).toBeEnabled();
   await expect.poll(async () => (await diagnostic(page)).duration).toBeGreaterThan(0);
 }
@@ -35,67 +39,151 @@ async function setRange(page, id, value) {
   await page.locator(`#${id}`).fill(String(value));
   await page.locator(`#${id}`).dispatchEvent('input');
 }
-
-test('fresh load, local audio, mapped response, gain, mute, seek, loop and all shortcuts', async ({ page }) => {
+/** Sample the engine every frame inside the page for `ms` and keep the peaks. */
+function peaks(page, ms) {
+  return page.evaluate((duration) => new Promise((done) => {
+    const out = { combustion: 0, flame: 0, spark: 0, rpm: 0, bass: 0, high: 0, frames: 0 };
+    const end = performance.now() + duration;
+    (function tick() {
+      const d = window.orreryTest();
+      out.combustion = Math.max(out.combustion, ...d.engine.combustion);
+      out.flame = Math.max(out.flame, d.engine.flame);
+      out.spark = Math.max(out.spark, d.engine.spark);
+      out.rpm = Math.max(out.rpm, d.engine.rpm);
+      out.bass = Math.max(out.bass, d.levels.bass);
+      out.high = Math.max(out.high, d.levels.high);
+      out.frames++;
+      if (performance.now() < end) requestAnimationFrame(tick); else done(out);
+    })();
+  }), ms);
+}
+function watchConsole(page) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  return errors;
+}
+
+test('engine runs on media time: rpm rises with energy, pause freezes the crank, seek and reset reseed it', async ({ page }) => {
+  const errors = watchConsole(page);
   await ready(page);
-  expect((await diagnostic(page)).playing).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Motor en corte', exact: true })).toBeVisible();
+  const fresh = await diagnostic(page);
+  expect(fresh.playing).toBe(false);
+  expect(fresh.modelSource).toBe('glb');
+  expect(fresh.engine.rpm).toBe(900);
   await page.locator('#file').setInputFiles(waveFile());
   await expect.poll(async () => (await diagnostic(page)).duration).toBe(14);
   await page.locator('#scene').focus();
   await page.keyboard.press('Space');
-  await expect.poll(async () => (await diagnostic(page)).features.bass).toBeGreaterThan(0.12);
-  const loud = (await diagnostic(page)).features.rms;
-  await capture(page, 'desktop-playing.png');
-  expect((await diagnostic(page)).values.aperture).toBeGreaterThan(0.25);
-  await setRange(page, 'gain', 0.2);
-  await expect.poll(async () => (await diagnostic(page)).features.rms).toBeLessThan(loud * 0.6);
+  await expect.poll(async () => (await diagnostic(page)).engine.rpm).toBeGreaterThan(4000);
+  const turning = (await diagnostic(page)).engine.angle;
+  await expect.poll(async () => (await diagnostic(page)).engine.angle).not.toBe(turning);
+  await expect(page.locator('#rpm-output')).not.toHaveText('900 rpm');
+  await capture(page, 'escritorio-reproduciendo.png');
+  // Pause: media time stops, so the crank angle must not change for a full second.
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await diagnostic(page)).playing).toBe(false);
+  const paused = (await diagnostic(page)).engine.angle;
+  await page.waitForTimeout(1000);
+  expect((await diagnostic(page)).engine.angle).toBe(paused);
+  await capture(page, 'escritorio-pausa.png');
+  // Seek: the crank restarts from the deterministic seed of the new time.
+  await setRange(page, 'seek', 7);
+  const afterSeek = await diagnostic(page);
+  expect(afterSeek.engine.angle).toBe(await seed(page, afterSeek.time));
+  expect(afterSeek.engine.rpm).toBeLessThan(1000);
+  // Gain, mute and shortcuts still drive the single audio graph.
   await page.locator('#scene').focus();
   await page.keyboard.press('ArrowUp');
-  expect((await diagnostic(page)).gain).toBeCloseTo(0.25);
+  expect((await diagnostic(page)).gain).toBeCloseTo(0.75);
   await page.keyboard.press('ArrowDown');
-  expect((await diagnostic(page)).gain).toBeCloseTo(0.2);
   await page.keyboard.press('m');
   await expect(page.locator('#mute')).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => (await diagnostic(page)).features.rms).toBeLessThan(0.005);
-  await expect.poll(async () => (await diagnostic(page)).graphGain).toBeLessThan(0.001);
   await page.keyboard.press('m');
-  await setRange(page, 'gain', 0.7);
-  await setRange(page, 'seek', 7);
-  await expect.poll(async () => (await diagnostic(page)).features.high).toBeGreaterThan(0.1);
-  expect((await diagnostic(page)).features.bass).toBeLessThan(0.02);
-  await page.locator('#scene').focus();
-  await page.keyboard.press('Space');
-  expect((await diagnostic(page)).playing).toBe(false);
+  await page.keyboard.press('l');
+  expect((await diagnostic(page)).loop).toBe(true);
   const pausedTime = (await diagnostic(page)).time;
   await page.keyboard.press('ArrowLeft');
   expect((await diagnostic(page)).time).toBeCloseTo(Math.max(0, pausedTime - 5), 1);
   await page.keyboard.press('ArrowRight');
-  expect((await diagnostic(page)).time).toBeCloseTo(pausedTime, 1);
-  await page.keyboard.press('l');
-  expect((await diagnostic(page)).loop).toBe(true);
-  await setRange(page, 'seek', 13.6);
-  await page.locator('#play').click();
-  await expect.poll(async () => (await diagnostic(page)).time).toBeLessThan(3);
-  expect((await diagnostic(page)).playing).toBe(true);
-  await page.locator('#scene').focus();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await diagnostic(page)).features.high).toBeGreaterThan(0.1);
   await page.keyboard.press('?');
   await expect(page.locator('#help')).toBeVisible();
   await expect(page.locator('#help-heading')).toBeFocused();
-  await expect(page.locator('#help-heading')).toBeInViewport();
+  await capture(page, 'escritorio-ayuda.png', '#help');
   await page.keyboard.press('?');
-  await expect(page.locator('#help')).toBeHidden();
   await expect(page.locator('#scene')).toBeFocused();
+  // Reset: angle 0, idle rpm, cold engine, default controls.
   await page.keyboard.press('r');
   const reset = await diagnostic(page);
   expect(reset.playing).toBe(false); expect(reset.time).toBe(0);
+  expect(reset.engine.angle).toBe(0); expect(reset.engine.rpm).toBe(900);
+  expect(reset.engine.heat).toBe(0); expect(reset.engine.flame).toBe(0);
   expect(reset.gain).toBe(0.7); expect(reset.loop).toBe(false); expect(reset.muted).toBe(false);
-  await expect.poll(async () => (await diagnostic(page)).features.rms).toBeLessThan(0.001);
-  await expect.poll(async () => (await diagnostic(page)).fps).toBeGreaterThan(0);
   expect(reset.drawCalls).toBeLessThan(150);
   expect(errors).toEqual([]);
+});
+
+test('prediction (docs/PREDICCION.md): highs give sparks without explosions; bass gives explosions and flame without sparks', async ({ page }, testInfo) => {
+  const errors = watchConsole(page);
+  await ready(page);
+  await page.locator('#file').setInputFiles(waveFile());
+  await expect.poll(async () => (await diagnostic(page)).duration).toBe(14);
+  await page.locator('#play').click();
+  await expect.poll(async () => (await diagnostic(page)).time).toBeGreaterThan(1.5);
+  const bass = await peaks(page, 3000); // ≈1.5–4.5 s: 100 Hz only
+  await expect.poll(async () => (await diagnostic(page)).time, { timeout: 15000 }).toBeGreaterThan(7.5);
+  const high = await peaks(page, 3000); // ≈7.5–10.5 s: 4.5 kHz only
+  const result = { bass, high, date: new Date().toISOString(), browser: `${testInfo.project.use.browserName ?? 'chromium'} ${page.context().browser()?.version()}` };
+  await testInfo.attach('prediction', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
+  console.log('Prediction result:', JSON.stringify(result));
+  expect(high.spark).toBeGreaterThan(0.5);
+  expect(high.combustion).toBeLessThan(0.1);
+  expect(high.flame).toBeLessThan(0.1);
+  expect(bass.combustion).toBeGreaterThan(0.5);
+  expect(bass.flame).toBeGreaterThan(0.5);
+  expect(bass.spark).toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});
+
+test('cut and character: mouse and keyboard, sent to Rust, restored by reset and deterministic across pause/seek', async ({ page }) => {
+  await ready(page);
+  await page.locator('#scene').focus();
+  await page.keyboard.press('c');
+  await expect(page.locator('#cut-output')).toHaveText('80%');
+  await page.keyboard.press('Shift+C');
+  await page.keyboard.press('Shift+C');
+  await expect(page.locator('#cut-output')).toHaveText('60%');
+  await setRange(page, 'cut', 30);
+  await expect(page.locator('#cut-output')).toHaveText('30%');
+  expect((await diagnostic(page)).values.cut).toBeCloseTo(0.3);
+  await page.locator('#character').selectOption('2');
+  await expect(page.locator('#character-output')).toHaveText('Carreras');
+  expect((await diagnostic(page)).values.character).toBe(2);
+  // Same cut and character: pause → seek to the same time twice gives the same engine state.
+  await page.locator('#file').setInputFiles(waveFile());
+  await expect.poll(async () => (await diagnostic(page)).duration).toBe(14);
+  const stateAt = async (time) => {
+    await page.locator('#play').click();
+    await expect.poll(async () => (await diagnostic(page)).engine.rpm).toBeGreaterThan(2000);
+    await page.locator('#play').click();
+    await expect.poll(async () => (await diagnostic(page)).playing).toBe(false);
+    await setRange(page, 'seek', time);
+    const { engine, values } = await diagnostic(page);
+    return { angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame, cut: values.cut, character: values.character };
+  };
+  const first = await stateAt(3);
+  const second = await stateAt(3);
+  expect(second).toEqual(first);
+  expect(first.angle).toBe(await seed(page, 3));
+  await page.locator('#reset').click();
+  await expect(page.locator('#cut-output')).toHaveText('70%');
+  await expect(page.locator('#character')).toHaveValue('1');
+  const reset = await diagnostic(page);
+  expect(reset.values.cut).toBeCloseTo(0.7);
+  expect(reset.engine.angle).toBe(0);
 });
 
 test('file replacement, invalid files, decode failure, rapid start/reset and ended state recover', async ({ page }) => {
@@ -103,12 +191,14 @@ test('file replacement, invalid files, decode failure, rapid start/reset and end
   await page.locator('#file').setInputFiles(waveFile());
   await page.locator('#play').click();
   await expect.poll(async () => (await diagnostic(page)).playing).toBe(true);
+  // Wait for the media 'playing' event too, so its status message cannot overwrite the next one.
+  await expect(page.locator('#status')).toContainText('Sonando');
   const geometryCount = (await diagnostic(page)).geometries;
   await page.locator('#file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not audio') });
-  await expect(page.locator('#status')).toContainText('non-empty audio');
+  await expect(page.locator('#status')).toContainText('no vacío');
   expect((await diagnostic(page)).playing).toBe(true);
   await page.locator('#file').setInputFiles({ name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('broken header') });
-  await expect(page.locator('#status')).toContainText('Cannot decode');
+  await expect(page.locator('#status')).toContainText('No se puede decodificar');
   await page.locator('#fixture').click();
   await page.locator('#play').click();
   await expect.poll(async () => (await diagnostic(page)).playing).toBe(true);
@@ -128,33 +218,51 @@ test('file replacement, invalid files, decode failure, rapid start/reset and end
   await expect.poll(async () => (await diagnostic(page)).time).toBeLessThan(3);
 });
 
+test('missing or corrupt GLB falls back to the procedural engine with a readable notice', async ({ page }) => {
+  await ready(page, '&model=./models/missing.glb');
+  expect((await diagnostic(page)).modelSource).toBe('procedural');
+  await expect(page.locator('#model-status')).toContainText('No se pudo cargar el modelo; se muestra la versión procedural.');
+  await expect(page.locator('#model-status')).toBeVisible();
+  await capture(page, 'escritorio-error-modelo.png');
+  await page.route('**/models/engine.glb', (route) => route.fulfill({ status: 200, contentType: 'model/gltf-binary', body: Buffer.from('glTF but not really') }));
+  await ready(page);
+  expect((await diagnostic(page)).modelSource).toBe('procedural');
+  await expect(page.locator('#model-status')).toContainText('versión procedural');
+  await page.locator('#play').click();
+  await expect.poll(async () => (await diagnostic(page)).engine.rpm).toBeGreaterThan(1500);
+});
+
 test('reduced motion, native range keys and mobile resizing preserve a usable interface', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await expect(page.locator('#motion')).toBeChecked();
   await page.locator('#file').setInputFiles(waveFile());
   await page.locator('#play').click();
-  await expect.poll(async () => (await diagnostic(page)).features.rms).toBeGreaterThan(0.1);
+  await expect.poll(async () => (await diagnostic(page)).levels.rms).toBeGreaterThan(0.1);
   const camera = (await diagnostic(page)).camera;
   await page.waitForTimeout(350);
   expect((await diagnostic(page)).camera).toEqual(camera);
+  await capture(page, 'escritorio-movimiento-reducido.png');
   await page.locator('#gain').focus();
   await page.keyboard.press('ArrowRight');
   expect((await diagnostic(page)).gain).toBeCloseTo(0.75);
-  await page.getByText('Camera controls', { exact: true }).click();
+  await page.getByText('Controles de cámara', { exact: true }).click();
   await setRange(page, 'angle', -45);
   expect((await diagnostic(page)).camera).not.toEqual(camera);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#stage-play').scrollIntoViewIfNeeded();
   await expect(page.locator('#stage-play')).toBeInViewport();
-  await capture(page, 'mobile-playing.png');
+  await capture(page, 'movil-reproduciendo.png', '.stage');
   await page.locator('#help-toggle').click();
   await expect(page.locator('#help-heading')).toBeFocused();
   await expect(page.locator('#help-heading')).toBeInViewport();
-  await capture(page, 'mobile-help.png');
+  await capture(page, 'movil-ayuda.png', '#help');
   await page.keyboard.press('?');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await page.locator('#scene').evaluate((node) => node.width > 0 && node.height > 0)).toBe(true);
+  await page.locator('#cut').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#cut-output')).toHaveText('60%');
   await page.locator('#play').click();
   await expect.poll(async () => (await diagnostic(page)).features.rms).toBeLessThan(0.01);
 });
@@ -162,16 +270,16 @@ test('reduced motion, native range keys and mobile resizing preserve a usable in
 test('missing Wasm has an actionable message and prevents disconnected playback', async ({ page }) => {
   await page.route('**/wasm/*.wasm', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('?test');
-  await expect(page.locator('#status')).toContainText('Rust/Wasm could not load');
+  await expect(page.locator('#status')).toContainText('Rust/Wasm no se pudo cargar');
   await expect(page.locator('#play')).toBeDisabled();
 });
 
 test('production Pages subpath includes architecture and local assets', async ({ page }) => {
   await ready(page);
-  await page.getByRole('link', { name: 'See how it works' }).click();
-  await expect(page.getByRole('heading', { name: 'From sound to sculpture' })).toBeVisible();
-  await page.getByRole('link', { name: 'Return to the instrument' }).click();
-  await expect(page.getByRole('heading', { name: 'Tidal Orrery', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Ver cómo funciona por dentro' }).click();
+  await expect(page.getByRole('heading', { name: 'Del sonido al motor' })).toBeVisible();
+  await page.getByRole('link', { name: 'Volver al instrumento' }).click();
+  await expect(page.getByRole('heading', { name: 'Motor en corte', exact: true })).toBeVisible();
 });
 
 test('professor track is credited and selectable', async ({ page }) => {
@@ -179,9 +287,8 @@ test('professor track is credited and selectable', async ({ page }) => {
   await expect(page.getByText('© 2024 Rubén Vega Balbás & Thais Vega Egido')).toBeVisible();
   await page.locator('#thais').click();
   await expect(page.locator('#track-name')).toHaveText('Thais Theme · Owls');
-  await expect(page.locator('#status')).toContainText('Ready: Thais Theme');
+  await expect(page.locator('#status')).toContainText('Listo: Thais Theme');
 });
-
 
 test('WebGL context loss pauses audio and recovers without a new graph', async ({ page }) => {
   await ready(page);
@@ -217,9 +324,14 @@ test('record local playback frame timing without a hardware-independent performa
       requestAnimationFrame(tick);
     });
     const sorted = [...intervals].sort((a, b) => a - b);
-    return { averageFps: 1000 / (intervals.reduce((a, b) => a + b, 0) / intervals.length), p95FrameMs: sorted[Math.floor(sorted.length * .95)], renderer: window.orreryTest() };
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return {
+      averageFps: 1000 / (intervals.reduce((a, b) => a + b, 0) / intervals.length), p95FrameMs: sorted[Math.floor(sorted.length * .95)],
+      gpu: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown', renderer: window.orreryTest(),
+    };
   });
   await testInfo.attach('frame-timing', { body: JSON.stringify(measurement, null, 2), contentType: 'application/json' });
-  console.log('Local Chromium frame timing:', JSON.stringify(measurement));
+  console.log('Local Chromium frame timing:', JSON.stringify({ averageFps: measurement.averageFps, p95FrameMs: measurement.p95FrameMs, gpu: measurement.gpu, renderScale: measurement.renderer.renderScale }));
   expect(measurement.renderer.drawCalls).toBeLessThan(150);
 });

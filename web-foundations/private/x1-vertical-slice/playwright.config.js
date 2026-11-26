@@ -12,6 +12,8 @@ export default defineConfig({
     browserName: 'chromium',
     viewport: { width: 1440, height: 1000 },
     trace: 'retain-on-failure',
+    // Opt-in for local evidence captures: PW_GPU=1 renders on the real GPU instead of SwiftShader.
+    launchOptions: { args: process.env.PW_GPU ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] },
   },
   webServer: {
     command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',

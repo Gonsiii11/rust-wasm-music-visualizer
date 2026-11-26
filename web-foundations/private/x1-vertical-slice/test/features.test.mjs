@@ -46,3 +46,34 @@ test('beat tracker estimates a bounded tempo from repeated bass onsets', () => {
   assert.equal(result.beatPulse, 1);
   assert.ok(tracker.update({ bass: 0, rms: 0, time: 0.7, delta: 0.2 }).beatPulse < 1);
 });
+
+test('level follower: silence stays zero, quiet music is lifted, noise floor is not amplified', async () => {
+  const { createLevelFollower } = await import('../src/features.js');
+  const follower = createLevelFollower();
+  assert.deepEqual(follower.update({ rms: 0, bass: 0, mid: 0, high: 0 }, 1 / 60), { rms: 0, bass: 0, mid: 0, high: 0 });
+  const quiet = follower.update({ rms: 0.08, bass: 0.03, mid: 0.01, high: 0.02 }, 1 / 60);
+  assert.ok(Math.abs(quiet.rms - 0.08 / 0.12) < 1e-9 && Math.abs(quiet.bass - 0.5) < 1e-9);
+  assert.ok(quiet.mid < 0.2, 'below the floor a reading stays small');
+  for (const value of Object.values(follower.update({ rms: NaN, bass: Infinity, mid: -4, high: 100 }, NaN))) {
+    assert.ok(Number.isFinite(value) && value >= 0 && value <= 1);
+  }
+});
+
+test('level follower: a loud peak is remembered and released in seconds, not frames', async () => {
+  const { createLevelFollower } = await import('../src/features.js');
+  const replay = (hz) => {
+    const follower = createLevelFollower();
+    follower.update({ rms: 0.8, bass: 0.6, mid: 0.2, high: 0.2 }, 1 / hz);
+    let level;
+    for (let i = 0; i < hz * 4; i++) level = follower.update({ rms: 0.2, bass: 0.15, mid: 0.05, high: 0.05 }, 1 / hz);
+    return level;
+  };
+  const slow = replay(30), fast = replay(144);
+  assert.ok(Math.abs(slow.rms - fast.rms) < 1e-6, 'release uses seconds');
+  // After 4 s the 0.8 peak has released to 0.8·e^(−0.5) ≈ 0.485, so 0.2 reads ≈ 0.41, not 1.
+  assert.ok(Math.abs(slow.rms - 0.2 / (0.8 * Math.exp(-0.5))) < 1e-6);
+  const follower = createLevelFollower();
+  follower.update({ rms: 0.8, bass: 0, mid: 0, high: 0 }, 0.016);
+  follower.reset();
+  assert.equal(follower.peaks().rms, 0.12, 'reset forgets the previous track');
+});
