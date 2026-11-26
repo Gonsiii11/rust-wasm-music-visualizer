@@ -1,4 +1,72 @@
-# Tidal Orrery / X1
+# Motor en corte / X1
+
+Un motor de cuatro cilindros en línea, abierto por un plano de corte, que la música
+hace funcionar. La energía sube las revoluciones, la energía de graves alimenta la
+explosión del cilindro que está en su carrera de explosión (orden 1‑3‑4‑2), los
+agudos hacen saltar chispas en las bujías y la energía sostenida calienta el colector.
+Son lecturas de **energía**, no detección de beats.
+
+Construido sobre la plantilla X1 / Tidal Orrery (Vite + JavaScript + Rust sin
+dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia en
+`src/visualizers/tidal-orrery.js`, con sus tests.
+
+## Motor en corte
+
+| Archivo | Qué hace |
+| --- | --- |
+| `src/visualizers/engine-cutaway.js` | Módulo propio: bloque, culata, colector y bujías procedurales abiertos con `clippingPlanes`; el tren alternativo del GLB movido con un `AnimationMixer` en pausa; respaldo procedural con cinemática biela-manivela; efectos y `dispose()` |
+| `src/main.js` | Estado del motor en el host (ángulo, rpm, calor, llama), carga del GLB con aviso legible, escena (`RoomEnvironment`, niebla, `localClippingEnabled`), controles de corte y carácter, cuentavueltas, resolución dinámica |
+| `src/features.js` | Lecturas Computed y seguidor de nivel Designed (`createLevelFollower`) |
+| `rust/src/lib.rs` | `smooth` y la simulación del motor, con 19 tests nativos |
+| `public/models/engine.glb` | "Rigged 4-Cylinder Engine (FREE)", david.gnzlv, CC BY 4.0 |
+| `docs/` | Concepto, flujo de datos, inspección del GLB, predicción, justificación técnica, defensa y evidencias |
+
+### Funciones de Rust en lenguaje llano
+
+| Función | Qué hace | Rango (Designed) |
+| --- | --- | --- |
+| `smooth(previous, input, delta, tau)` | Se acerca al valor nuevo un 63 % cada `tau` segundos; usa segundos, no frames | 0–1 |
+| `engine_rpm(previous, rms, delta, character)` | Persigue `900 + rms·6600`; sube rápido (según el carácter), baja en ≈0,9 s; el limitador rebota ≈250 rpm al pasar de 7200 | 900–7500 rpm |
+| `crank_advance(angle, rpm, media_delta)` | Avanza el ciclo de 720° con el tiempo del audio; si el tiempo salta (negativo, no finito, > 0,25 s) no avanza | 0–4π |
+| `crank_seed(time)` | Ángulo de arranque tras seek o reinicio; `crank_seed(0) = 0` | 0–4π |
+| `combustion(angle, cylinder, bass)` | Destello del cilindro tras su punto muerto superior, orden 1‑3‑4‑2, cae en ≈60°, escala con `bass^1.5` | 0–1 |
+| `spark(high)` | 0 hasta 0,15 de agudos; después, curva cuadrática | 0–1 |
+| `heat(previous, rms, delta)` | Se calienta en ≈4 s y se enfría en ≈8 s | 0–1 |
+| `flame(previous, bass, rms, delta, character)` | Se enciende con graves y energía muy altos y se mantiene hasta que los graves bajan claramente (histéresis) | 0–1 |
+
+Toda entrada `NaN`, infinita o negativa se trata como silencio. No hay estado global:
+el host pasa el valor anterior en cada frame.
+
+### Controles nuevos
+
+| Control | Qué hace |
+| --- | --- |
+| Profundidad del corte / `C`, `Mayús+C` | Mueve el plano de recorte de cerrado (0 %) al centro de los cilindros (100 %) en pasos de 10 % |
+| Carácter del motor | Tranquilo, Deportivo o Carreras: cambia en Rust la subida de rpm y los umbrales de la llama |
+
+Reiniciar (`R`) vuelve al 70 % y a Deportivo, al ángulo 0 y a 900 rpm.
+
+### Tests del motor
+
+- `cargo test`: entradas hostiles, silencio, 30 frente a 144 Hz, repetibilidad bit a bit, discontinuidades, orden de encendido, limitador, histéresis y carácter.
+- `test/wasm-boundary.mjs`: las mismas garantías sobre el binario Wasm.
+- `test/engine-cutaway.test.mjs`: repetibilidad de la pose, movimiento reducido, punto muerto superior, silencio, chispas repetibles, plano de corte, GLB falso, GLB incompleto, GLB real con `AnimationMixer` y `dispose()`.
+- e2e: rpm y ángulo con el tiempo del medio, pausa congelada, seek a `crank_seed(time)`, reinicio, la predicción de `docs/PREDICCION.md`, corte y carácter con teclado, GLB ausente o corrupto, consola limpia, móvil y movimiento reducido.
+
+Evidencias: `CAPTURE_REVIEW=1 PW_GPU=1 npx playwright test` guarda capturas en
+`docs/evidencia/` (`PW_GPU=1` usa la GPU real en macOS en lugar de SwiftShader).
+
+**Rendimiento medido** (1440×1000, Apple M3 Pro): con GPU (Metal), 60 FPS tanto para
+la orrery como para el motor, que es el tope de vsync. Con el rasterizado por software
+del e2e (SwiftShader): orrery 44 FPS, motor 11–12 FPS con resolución dinámica al
+50–62 %. Ver `docs/JUSTIFICACION-TECNICA.md`.
+
+Atribución: modelo de david.gnzlv (CC BY 4.0), plantilla de Rubén Vega Balbás (UDIT),
+Three.js (MIT). Ver `CREDITS.md` y `AI-USE.md`.
+
+---
+
+# Tidal Orrery / X1 (referencia original)
 
 A complete audio-driven kinetic sculpture. This continues X1's Vite + JavaScript +
 dependency-free Rust architecture. No Rust UI framework or audio synthesis engine

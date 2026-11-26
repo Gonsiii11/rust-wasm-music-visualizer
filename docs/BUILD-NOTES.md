@@ -168,3 +168,50 @@ No remote deployment or repository settings change was attempted.
 Rollback: each milestone is an ordinary local Git commit; revert the relevant
 commit in reverse order to unwind its behavior. No history rewrite or remote
 operation is needed. Rebuild Wasm after changing the Rust boundary.
+
+---
+
+# Motor en corte — notas de construcción
+
+Rama `feat/engine-cutaway`. Plan: `PLAN-MOTOR.md` (raíz del repositorio); los ajustes
+al plan están en su sección 8. Todas las rutas son relativas a la app X1.
+
+## Paso 5 — documentos de concepto e inspección del GLB
+
+Archivos: `docs/CONCEPTO.md`, `docs/FLUJO-DATOS.md`, `CREDITS.md`, `AI-USE.md`,
+`scripts/inspect-glb.mjs`, `docs/GLB-INSPECCION.md`, `public/models/engine.glb`.
+Concepto: leer un GLB con `GLTFLoader.parseAsync` en Node, sin dependencias nuevas.
+El modelo solo trae el tren alternativo, con un clip de 1,3333 s que es exactamente
+una vuelta. Test: `node scripts/inspect-glb.mjs`. Puede fallar: los nombres llegan
+con los acentos dañados (`Pist��n`), por eso se buscan por patrón.
+
+## Paso 6 — kernel Rust del motor
+
+Archivos: `rust/src/lib.rs`, `test/wasm-boundary.mjs`, `src/main.js` (`loadKernel`).
+Concepto: estado explícito, saneado de `delta`, envoltura del ángulo a `[0, 4π)` en
+`f32`, discontinuidades, histéresis y validación del cilindro y del carácter en Rust.
+Rojo: 14 tests fallaban con stubs que devolvían `NaN` (un `panic` en `extern "C"`
+aborta el proceso entero). Verde: 19 tests nativos más la frontera Wasm. Puede fallar:
+olvidar recompilar el Wasm o añadir el nombre a `KERNEL_EXPORTS`.
+
+## Paso 7 — host, módulo y escena
+
+Archivos: `src/main.js`, `src/visualizers/engine-cutaway.js`, `src/features.js`,
+`src/audio.js`, `index.html`, `src/style.css`, `public/architecture.html`.
+Concepto: el cigüeñal avanza con `currentTime`; `clearHistory()` reinicia con
+`crank_seed(time)`. Planos de recorte con tapa de sección (caras traseras). El
+`AnimationMixer` está en pausa y su `action.time` sale del ángulo. Seguidor de nivel
+adaptativo. Frame de precalentamiento para subir geometrías y compilar shaders.
+Test: `npm run test:unit` (19) y los e2e. Puede fallar: un GLB distinto sin las
+nueve piezas (se usa la versión procedural y se avisa en la región de estado).
+
+## Paso 8 — pruebas, predicción y evidencias
+
+Archivos: `test/engine-cutaway.test.mjs`, `test/e2e/instrument.spec.js`,
+`docs/PREDICCION.md`, `docs/evidencia/`, `playwright.config.js` (opción `PW_GPU`).
+La predicción se escribió antes de medir y se cumple. Dos fallos reales encontrados
+por los tests: `dispose()` no liberaba `map` (la expresión `/Map$/` no casa con
+`map`), y los marcadores de los pistones se calculaban con matrices de mundo de
+momentos distintos. Una carrera en un e2e solo aparecía con la GPU: se espera al
+evento `playing` antes de cargar un archivo inválido.
+Puede fallar: el rendimiento con SwiftShader (ver `docs/JUSTIFICACION-TECNICA.md`).
