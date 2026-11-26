@@ -1,0 +1,23 @@
+# Flujo de datos
+
+```mermaid
+flowchart LR
+  A[Archivo local / fixture / pista Thais] --> B[HTMLAudioElement<br/>currentTime = reloj del medio]
+  B --> C[MediaElementSource]
+  C --> D[GainNode<br/>ganancia y silencio]
+  D --> E[AnalyserNode<br/>FFT 2048, sin suavizado]
+  E --> F[features.js<br/>RMS, graves, medios, agudos 0–1<br/>Computed]
+  F --> F2[Seguidor de nivel<br/>pico reciente, caída 8 s<br/>Designed]
+  F2 --> G[Kernel Rust/Wasm<br/>smooth, engine_rpm, crank_advance,<br/>combustion, spark, heat, flame<br/>Designed]
+  H[(Estado en el host<br/>angle, rpm, heat, flame)] <--> G
+  B -. media_delta / seek / reinicio .-> H
+  G --> I[values]
+  I --> J[engine-cutaway.js<br/>subárbol propio]
+  J --> K[Three.js / WebGL2<br/>depth test + clippingPlanes]
+  D --> L[Altavoces]
+```
+
+- **Un solo grafo y un solo bucle:** `src/audio.js` es dueño del audio; `src/main.js` del bucle `requestAnimationFrame`.
+- **Dos lecturas:** `features` son las lecturas brutas (Computed); `levels` son los niveles relativos tras el seguidor de nivel y `smooth` (Designed), que son los que reciben Rust y el módulo.
+- **Estado explícito:** Rust no guarda nada; el host le pasa el valor anterior (`previous`) en cada frame.
+- **Tiempo:** el cigüeñal avanza con `media_delta = currentTime − tiempo anterior`. En pausa `media_delta = 0`; en seek, reinicio, cambio de pista o pestaña oculta el host llama a `clearHistory()` y reinicia con `crank_seed(time)`.
