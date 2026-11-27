@@ -27,7 +27,7 @@ dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia
 | `src/features.js` | Lecturas Computed y seguidor de nivel Designed (`createLevelFollower`) |
 | `rust/src/lib.rs` | `smooth` y la simulación del motor, con 19 tests nativos |
 | `public/models/engine.glb` | "Rigged 4-Cylinder Engine (FREE)", david.gnzlv, CC BY 4.0 |
-| `docs/` | Concepto, flujo de datos, inspección del GLB, predicción, justificación técnica, defensa y evidencias |
+| `docs/` | Concepto, flujo de datos, inspección del GLB, predicción, justificación técnica y evidencias |
 
 ### Funciones de Rust en lenguaje llano
 

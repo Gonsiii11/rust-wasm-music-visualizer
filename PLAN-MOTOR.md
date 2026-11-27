@@ -64,7 +64,7 @@ Estas reglas vienen del enunciado y de la arquitectura de X1. Si una tarea parec
 | 4. Three.js/WebGL2 con escena, cámara, materiales y depth test | Fases 2, 3 y 5 |
 | 5. Play/pausa, seek, ganancia, bucle, reinicio, teclado, movimiento reducido, estados y errores | Ya existe en X1; fase 2 lo extiende (carga del modelo, nuevos controles) |
 | 6. Pruebas repetibles: mapeo, silencio, fallo, interacción principal | Fase 4 |
-| 7. Declaración conceptual, tabla característica → propiedad → percepción, créditos, defensa, AI-USE.md | Fases 0 y 7 |
+| 7. Declaración conceptual, tabla característica → propiedad → percepción, créditos, AI-USE.md | Fases 0 y 7 |
 | A1 · De la señal a la forma | Fases 0, 1, 3 (mínimo) y 4 (predicción) |
 | A2 · Composición interactiva | Fases 3, 5 y 6 |
 | A3 · Versión para exhibición | Fases 4 y 7 |
@@ -290,7 +290,6 @@ Media página, con la decisión tomada y por qué.
    - `public/architecture.html`: actualizar la tabla de funciones de Rust y el diagrama.
    - `docs/BUILD-NOTES.md`: añadir pasos con el mismo formato (archivos, concepto, test, qué puede fallar).
 5. **`CREDITS.md`** y **`AI-USE.md`** completos.
-6. **Defensa de dos minutos:** `docs/DEFENSA.md` con un **guion esquemático** (problema → idea → una característica seguida de principio a fin → una decisión técnica y su alternativa → una prueba que lo demuestra → límites honestos). **La redacción final y la defensa son de Iván**; Claude Code solo deja la estructura y las preguntas que debería saber responder.
 
 **Listo cuando** `npm test`, `npm run build`, `cargo fmt --check` y `cargo clippy -D warnings` pasan, las evidencias están en `docs/evidencia/` y todos los documentos de la sección 5 existen.
 
@@ -316,7 +315,6 @@ Solo después de cumplir el núcleo. No sustituye a nada de lo anterior.
 - [ ] `docs/FLUJO-DATOS.md` — diagrama de flujo de datos
 - [ ] `docs/PREDICCION.md` — predicción y resultado medido en el navegador
 - [ ] `docs/JUSTIFICACION-TECNICA.md` — comparación de dos enfoques
-- [ ] `docs/DEFENSA.md` — guion de dos minutos (redacción de Iván)
 - [ ] `docs/evidencia/` — capturas y grabación
 - [ ] `CREDITS.md` — plantilla X1, Three.js, modelo CC BY, audios
 - [ ] `AI-USE.md` — declaración de uso de IA
