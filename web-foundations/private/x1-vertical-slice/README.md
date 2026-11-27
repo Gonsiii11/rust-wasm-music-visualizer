@@ -4,7 +4,9 @@ Un motor de cuatro cilindros en línea, abierto por un plano de corte, que la m�
 hace funcionar. La energía sube las revoluciones, la energía de graves alimenta la
 explosión del cilindro que está en su carrera de explosión (orden 1‑3‑4‑2), los
 agudos hacen saltar chispas en las bujías y la energía sostenida calienta el colector.
-Son lecturas de **energía**, no detección de beats.
+La escena cambia de color según la banda que domina (graves rojo anaranjado, medios
+cian, agudos violeta) y las explosiones se vuelven blanco azuladas con graves muy
+fuertes. Son lecturas de **energía**, no detección de beats.
 
 Construido sobre la plantilla X1 / Tidal Orrery (Vite + JavaScript + Rust sin
 dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia en
@@ -16,6 +18,7 @@ dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia
 | --- | --- |
 | `src/visualizers/engine-cutaway.js` | Módulo propio: bloque, culata, colector y bujías procedurales abiertos con `clippingPlanes`; el tren alternativo del GLB movido con un `AnimationMixer` en pausa; respaldo procedural con cinemática biela-manivela; efectos y `dispose()` |
 | `src/main.js` | Estado del motor en el host (ángulo, rpm, calor, llama), carga del GLB con aviso legible, escena (`RoomEnvironment`, niebla, `localClippingEnabled`), controles de corte y carácter, cuentavueltas, resolución dinámica |
+| `src/backdrop.js` | Fondo ambiental del host: un shader a pantalla completa con halo, humo lento y resplandor de calor, teñido con el color de la canción. El módulo del motor no toca el fondo. |
 | `src/features.js` | Lecturas Computed y seguidor de nivel Designed (`createLevelFollower`) |
 | `rust/src/lib.rs` | `smooth` y la simulación del motor, con 19 tests nativos |
 | `public/models/engine.glb` | "Rigged 4-Cylinder Engine (FREE)", david.gnzlv, CC BY 4.0 |

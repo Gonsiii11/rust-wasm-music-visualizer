@@ -18,7 +18,10 @@ Las lecturas de audio son **Computed** (`src/features.js`, normalizadas 0–1). 
 | RMS | `engine_rpm`: inercia asimétrica (sube rápido, baja lento) y limitador | Velocidad del cigüeñal, aguja del cuentavueltas | "El motor acelera con la canción" |
 | Graves (35–250 Hz) | `combustion`: curva no lineal según el ángulo del ciclo de cada cilindro | Destello y luz en la cámara del cilindro que está en combustión | "Cada golpe grave es una explosión" |
 | Agudos (2–10 kHz) | `spark`: mapeo no lineal con umbral | Chispas en las bujías | "El brillo de la música salta como chispas" |
-| Medios (250–2000 Hz) | Mapeo lineal acotado (en JS) | Tinte de la luz de contorno | "Color de la canción" |
+| Equilibrio graves / medios / agudos | `musicColor` (JS, Designed): media circular de tonos por banda (graves rojo anaranjado, medios cian, agudos violeta) ponderada por su nivel; saturación según la energía total | Color del contraluz, de la luz ambiente y de la tapa de balancines | "Color de la canción": la escena se tiñe según qué banda domina |
+| Color de la canción + RMS + calor | `src/backdrop.js` (host, Designed): shader de fondo a pantalla completa | Halo y humo lento detrás del motor teñidos con el color de la canción, más intensos con la energía; resplandor cálido bajo cuando el colector está caliente | "El taller respira con la música" |
+| Graves (intensidad) | Interpolación naranja → blanco azulado con `bass²` | Color del destello de combustión | "Explosión más caliente cuanto más fuerte el grave" |
+| Agudos (intensidad) | Interpolación amarillo → blanco cian | Color de las chispas | "Chispas más frías y brillantes" |
 | RMS sostenido | `heat`: envolvente lenta (≈4 s subida, ≈8 s bajada) | Color de cuerpo negro del colector de escape | "Memoria: el motor se calienta en las partes intensas" |
 | Graves + RMS altos | `flame`: umbral con histéresis | Llama en la salida del escape | "Petardeo en los momentos de máxima energía" |
 

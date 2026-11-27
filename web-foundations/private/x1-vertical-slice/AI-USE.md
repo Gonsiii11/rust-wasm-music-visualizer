@@ -15,6 +15,8 @@
 - Fase 6: argumento `character` validado en Rust (y su test), controles de corte y carácter, test e2e de determinismo, `docs/JUSTIFICACION-TECNICA.md`.
 - Fase 7: README, `public/architecture.html`, notas de construcción, capturas en `docs/evidencia/` y estructura de `docs/DEFENSA.md`.
 - Propuestas de diseño de la IA no pedidas en el plan: seguidor de nivel adaptativo (`createLevelFollower`), resolución dinámica y frame de precalentamiento.
+- Color según la música (a petición de Iván): `musicColor` y `BAND_HUES` en el módulo, color de la combustión y de las chispas, y su test.
+- Fondo ambiental (a petición de Iván): `src/backdrop.js` con su test, suelo que se funde a transparente y conexión en el host.
 - <!-- lista concreta por fase -->
 
 ## Qué hice yo
