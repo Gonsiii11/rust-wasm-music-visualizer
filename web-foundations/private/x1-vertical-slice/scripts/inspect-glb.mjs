@@ -4,11 +4,12 @@
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const path = process.argv[2] ?? new URL('../public/models/engine.glb', import.meta.url);
 const bytes = await readFile(path);
 const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-const gltf = await new GLTFLoader().parseAsync(buffer, '');
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '');
 const fmt = (v) => v.toArray().map((n) => n.toFixed(3)).join(', ');
 const out = [];
 out.push(`# Inspección del GLB\n\nGenerado con \`node scripts/inspect-glb.mjs\` (${bytes.byteLength} bytes).\n`);

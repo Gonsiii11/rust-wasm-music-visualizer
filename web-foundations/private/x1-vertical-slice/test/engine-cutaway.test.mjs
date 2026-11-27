@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createVisualizer, LAYOUT, mapParts, pistonPinY } from '../src/visualizers/engine-cutaway.js';
 
 const silenceValues = () => ({ angle: 0, rpm: 900, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0, cut: 0.7 });
@@ -148,7 +149,7 @@ test('an incomplete GLB falls back to the procedural engine', () => {
 
 test('real GLB: the paused AnimationMixer follows the crank angle', async () => {
   const bytes = await readFile(new URL('../public/models/engine.glb', import.meta.url));
-  const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
   const { visualizer, root, worldY } = setup({ model: gltf });
   assert.equal(root.userData.source, 'glb');
   const at = (angle, name) => { visualizer.update({ values: { ...silenceValues(), angle }, time: 0 }); return worldY(name); };

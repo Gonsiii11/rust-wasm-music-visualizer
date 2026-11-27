@@ -373,6 +373,6 @@ Solo después de cumplir el núcleo. No sustituye a nada de lo anterior.
 - **Interfaz en español.** Textos, mensajes de error y página de arquitectura; los e2e se actualizaron en consecuencia. Se retira la lectura de BPM porque el host ya no usa `rhythm.js`; el archivo y su test se conservan para la fase 8.
 - **`docs/BUILD-NOTES.md`.** El existente está en la raíz del repositorio, no en la app; se amplió ese.
 - **Rendimiento (fase 5).** Con GPU real, 60 FPS para la orrery y para el motor. Con SwiftShader (e2e), orrery 44 FPS y motor 11–12 FPS con resolución dinámica. El criterio del 30 % no se cumple en SwiftShader; se documenta en `docs/JUSTIFICACION-TECNICA.md`.
-- **Optimización del GLB.** `npx @gltf-transform/cli` fue bloqueado por los permisos del entorno; el GLB va sin optimizar (3,4 MB, 89 000 triángulos). El host ya registra `MeshoptDecoder`, así que un GLB comprimido con meshopt cargaría sin cambios.
+- **Optimización del GLB.** `npx @gltf-transform/cli` fue bloqueado por los permisos del entorno, así que Iván lo ejecutó a mano con `--compress meshopt`: de 3,4 MB a 0,47 MB. El host ya registraba `MeshoptDecoder`; `scripts/inspect-glb.mjs` y `test/engine-cutaway.test.mjs` también lo registran ahora. `npm test` pasa entero.
 - **Grabación de vídeo (fase 7).** No se hizo; solo capturas.
 
