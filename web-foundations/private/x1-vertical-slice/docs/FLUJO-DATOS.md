@@ -19,7 +19,7 @@ flowchart LR
   D --> L[Altavoces]
 ```
 
-- **Un solo grafo y un solo bucle:** `src/audio.js` es dueño del audio; `src/main.js` del bucle `requestAnimationFrame`.
+- **Un solo grafo y un solo bucle:** `src/audio.js` es dueño del audio; `src/main.js` del bucle `requestAnimationFrame`. El estado del motor y el detector de onsets viven en `src/engine-sim.js`, que `main.js` avanza una vez por frame.
 - **Dos lecturas:** `features` son las lecturas brutas (Computed); `levels` son los niveles relativos tras el seguidor de nivel y `smooth` (Designed), que son los que reciben Rust y el módulo.
 - **Estado explícito:** Rust no guarda nada; el host le pasa el valor anterior (`previous`) en cada frame.
 - **Onsets (fase 8):** `rhythm.js` recibe los graves relativos *antes* del suavizado y el tiempo del medio. En el frame de un onset, y si la sincronía está activada, `crank_sync` ancla el cigüeñal y la combustión usa el nivel del ataque. `clearHistory()` también reinicia el detector.

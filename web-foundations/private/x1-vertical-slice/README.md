@@ -19,8 +19,10 @@ dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia
 
 | Archivo | Qué hace |
 | --- | --- |
-| `src/visualizers/engine-cutaway.js` | Módulo propio: bloque, culata, colector y bujías procedurales abiertos con `clippingPlanes`; el tren alternativo del GLB movido con un `AnimationMixer` en pausa; respaldo procedural con cinemática biela-manivela; efectos y `dispose()` |
-| `src/main.js` | Estado del motor en el host (ángulo, rpm, calor, llama), carga del GLB con aviso legible, escena (`RoomEnvironment`, niebla, `localClippingEnabled`), controles de corte y carácter, cuentavueltas, resolución dinámica |
+| `src/visualizers/engine-cutaway.js` | Módulo propio: bloque, culata, colector y bujías procedurales abiertos con `clippingPlanes`; el tren alternativo del GLB movido con un `AnimationMixer` en pausa; respaldo procedural con cinemática biela-manivela; efectos y `dispose()`. Cada parte tiene su función de construcción (`buildExterior`, `buildExhaust`, `buildModelRig`, `buildProceduralRig`, `buildEffects`, `buildStage`) |
+| `src/engine-sim.js` | Estado del motor en el host (ángulo, rpm, calor, llama, combustión, chispas) y detector de onsets; avanza un frame con el kernel Rust. Sin DOM, probado en Node con el Wasm real |
+| `src/camera.js` | Encuadre de la cámara: ángulo de órbita alrededor de la esfera que envuelve el modelo |
+| `src/main.js` | Conecta las piezas: carga del GLB y del Wasm con avisos legibles, escena (`RoomEnvironment`, niebla, `localClippingEnabled`), controles, cuentavueltas, resolución dinámica y diagnóstico |
 | `src/backdrop.js` | Fondo ambiental del host: un shader a pantalla completa con halo, humo lento y resplandor de calor, teñido con el color de la canción. El módulo del motor no toca el fondo. |
 | `src/features.js` | Lecturas Computed y seguidor de nivel Designed (`createLevelFollower`) |
 | `rust/src/lib.rs` | `smooth` y la simulación del motor, con 19 tests nativos |

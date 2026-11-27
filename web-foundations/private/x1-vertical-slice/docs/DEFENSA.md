@@ -9,7 +9,7 @@
 | 0:35–1:05 | **Una característica de principio a fin** | Sugerido: graves → `features.js` (35–250 Hz) → seguidor de nivel → `smooth` → `combustion(angle, cylinder, bass)` → opacidad del destello y `PointLight` del cilindro que explota. Enseñar la tabla de `docs/CONCEPTO.md`. |
 | 1:05–1:25 | **Una decisión técnica y su alternativa** | Sugerido: `AnimationMixer` en pausa frente a acumular `mixer.update(delta)` o la cinemática propia (`docs/JUSTIFICACION-TECNICA.md`). |
 | 1:25–1:45 | **Una prueba que lo demuestra** | Sugerido: la predicción de `docs/PREDICCION.md` (agudos → chispas sin explosiones; graves → explosiones y llama sin chispas) o el e2e de pausa (el ángulo no cambia en 1 s) y seek (`angle == crank_seed(time)`). |
-| 1:45–2:00 | **Límites honestos** | Energía, no beats. El seguidor de nivel hace relativas las lecturas. Rendimiento por software. Los cuerpos de Rust los escribió Claude Code (ver `AI-USE.md`). |
+| 1:45–2:00 | **Límites honestos** | Las barras son energía. Los onsets son una regla de ataques medida con señal sintética (`docs/ONSETS.md`), no un seguidor de compás, y a menos de 10 FPS pierden golpes. El seguidor de nivel hace relativas las lecturas. Rendimiento por software. Los cuerpos de Rust los escribió Claude Code (ver `AI-USE.md`). |
 
 ## Preguntas que conviene saber responder
 
@@ -25,3 +25,6 @@
 10. ¿Qué libera `dispose()` y cómo lo compruebas? (test con eventos `dispose` contados)
 11. ¿Qué pasa si el GLB no carga? ¿Y si carga pero le faltan piezas?
 12. ¿Qué escribiste tú y qué escribió la IA? ¿Qué revisaste o rechazaste?
+13. ¿Qué diferencia hay entre energía, onset y beat? ¿Por qué el detector usa los graves *sin* suavizar y el tiempo del medio?
+14. ¿Por qué `crank_sync` deja el cigüeñal 2° *después* del punto muerto superior y nunca salta más de 90°?
+15. ¿Cómo mediste la precisión de los onsets y por qué falla a pocos FPS?

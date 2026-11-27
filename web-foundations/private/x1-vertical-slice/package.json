@@ -9,7 +9,7 @@
     "test:rust": "cargo test --manifest-path rust/Cargo.toml -- --test-threads=1",
     "test:browser": "npm run build:wasm && node test/wasm-boundary.mjs",
     "test": "npm run test:rust && npm run test:unit && npm run test:browser && npm run test:e2e",
-    "test:unit": "node --test test/*.test.mjs",
+    "test:unit": "npm run build:wasm && node --test test/*.test.mjs",
     "predev": "npm run build:wasm",
     "preview": "vite preview",
     "test:e2e": "playwright test"

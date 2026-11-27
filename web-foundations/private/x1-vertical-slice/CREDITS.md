@@ -9,4 +9,4 @@
 | `public/audio/fixture-tone.wav` (señal de prueba sintética) | Generado por `scripts/generate-fixture.py` | Original, sin grabaciones de terceros | — |
 | "Thais Theme · Owls" (`public/audio/thais_theme_owls_v2.mp3`) | © 2024 Rubén Vega Balbás & Thais Vega Egido | Derechos cedidos para esta demo | — |
 
-El modelo CC BY se usa sin cambios en la malla; en tiempo de ejecución se cambian materiales, escala y posición, y se combina con geometría propia.
+**Cambios sobre el modelo CC BY:** se optimizó con `@gltf-transform/cli optimize --compress meshopt` (compresión meshopt, vértices soldados y simplificación ligera: entre un 3 % y un 14 % menos vértices por pieza; se eliminaron dos nodos raíz cuyas rotaciones se anulaban y se remuestreó la animación). En tiempo de ejecución se cambian materiales, escala y posición, y se combina con geometría propia. Detalle en `docs/GLB-INSPECCION.md`.

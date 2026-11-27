@@ -7,7 +7,8 @@ import { AudioTransport } from './audio.js';
 import { clamp, createLevelFollower, formatTime, silence } from './features.js';
 import { createVisualizer, musicColor } from './visualizers/engine-cutaway.js';
 import { createBackdrop } from './backdrop.js';
-import { createOnsetDetector } from './rhythm.js';
+import { createEngineSim } from './engine-sim.js';
+import { createCameraRig, DEFAULT_VIEW_DEGREES } from './camera.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +22,6 @@ const KERNEL_EXPORTS = ['smooth', 'engine_rpm', 'crank_advance', 'crank_seed', '
 const CHARACTERS = ['Tranquilo', 'Deportivo', 'Carreras'];
 const DEFAULT_CUT = 70;
 const DEFAULT_CHARACTER = 1;
-const IDLE_RPM = 900;
 let kernel, renderer, orbit, visualizer, environment, backdrop, fatalError;
 let modelSource = 'pending', modelNotice = 'Cargando modelo del motor…', modelNoticeIsError = false;
 let disposed = false;
@@ -31,31 +31,24 @@ let smoothed = silence();
 const features = silence();
 const levels = silence();
 const follower = createLevelFollower();
-// Explicit onset rule (src/rhythm.js, validated in docs/ONSETS.md). Runs on media time.
-const onsets = createOnsetDetector();
-const onsetLog = []; // Media times of recent onsets, for the ?test diagnostics.
-let onsetFlash = 0;
-// Engine state lives in the host; Rust receives it as `previous` every frame.
-const engine = { angle: 0, rpm: IDLE_RPM, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0 };
-let previousMediaTime = 0;
+// Engine state and onset detector live in the host (src/engine-sim.js); Rust advances them.
+const sim = createEngineSim();
+const engine = sim.state;
 let values = engineValues();
 let lastFrame = performance.now();
 let motionTime = 0;
 let frameCount = 0, fpsStart = lastFrame, lastReadout = 0, fps = 0, frameId;
-let cameraAngle = 24 * Math.PI / 180;
 // Dynamic resolution (Designed): slow devices render fewer pixels instead of dropping frames.
 let renderScale = 1, slowFrames = 0, fastFrames = 0;
-const cameraTarget = new THREE.Vector3(0.6, 1.05, -0.2);
-let cameraRadius = 3.2;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#0b0d0f');
 scene.fog = new THREE.Fog('#0b0d0f', 14, 32);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
+const view = createCameraRig(THREE, camera);
 
 function engineValues() {
   return {
-    angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame,
-    combustion: [...engine.combustion], spark: engine.spark,
+    ...sim.snapshot(),
     cut: Number($('cut').value) / 100, character: Number($('character').value),
   };
 }
@@ -63,14 +56,9 @@ function engineValues() {
 function clearHistory() {
   smoothed = silence();
   follower.reset();
-  onsets.reset(transport?.audio.currentTime || 0);
-  onsetFlash = 0;
-  onsetLog.length = 0;
   Object.assign(features, silence());
   Object.assign(levels, silence());
-  const time = transport?.audio.currentTime || 0;
-  previousMediaTime = time;
-  Object.assign(engine, { angle: kernel ? kernel.crank_seed(time) : 0, rpm: IDLE_RPM, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0 });
+  sim.reset(kernel, transport?.audio.currentTime || 0);
   values = engineValues();
 }
 const transport = new AudioTransport({
@@ -111,26 +99,11 @@ function setCut(percent) {
   renderCut();
 }
 
+/** Default view, with the angle slider kept in sync. */
 function centerCamera() {
-  cameraAngle = 24 * Math.PI / 180;
-  $('angle').value = '24';
-  $('angle-output').textContent = '24°';
-  if (orbit) orbit.target.copy(cameraTarget);
-  placeCamera(0);
-  orbit?.update();
-}
-/** Frame the model's bounding sphere in whichever field of view is narrower. */
-function cameraDistance() {
-  const vertical = THREE.MathUtils.degToRad(camera.fov) / 2;
-  const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-  return cameraRadius / Math.sin(Math.min(vertical, horizontal)) * 1.08;
-}
-function placeCamera(offset) {
-  const distance = cameraDistance();
-  const angle = cameraAngle + offset;
-  camera.position.set(cameraTarget.x + Math.sin(angle) * distance * 0.94, cameraTarget.y + distance * 0.34, cameraTarget.z + Math.cos(angle) * distance * 0.94);
-  camera.lookAt(cameraTarget);
-  if (orbit) { orbit.minDistance = distance * 0.45; orbit.maxDistance = distance * 1.6; }
+  $('angle').value = String(DEFAULT_VIEW_DEGREES);
+  $('angle-output').textContent = `${DEFAULT_VIEW_DEGREES}°`;
+  view.center();
 }
 function resize() {
   if (!renderer || disposed) return;
@@ -141,7 +114,7 @@ function resize() {
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  if ($('drift').checked) placeCamera(0);
+  if ($('drift').checked) view.place();
   visualizer?.resize({ width, height, pixelRatio });
 }
 
@@ -169,6 +142,7 @@ try {
   orbit.minPolarAngle = 0.25;
   orbit.maxPolarAngle = Math.PI / 2 - 0.04;
   orbit.addEventListener('start', () => { $('drift').checked = false; });
+  view.attachOrbit(orbit);
   centerCamera();
 } catch {
   fatalError = 'WebGL2 no está disponible. Prueba un navegador con aceleración por hardware y recarga.';
@@ -205,7 +179,7 @@ async function loadModel() {
       modelNotice = 'El modelo no tiene las piezas esperadas; se muestra la versión procedural.';
     }
     const bounds = root?.userData.bounds;
-    if (bounds) { cameraTarget.fromArray(bounds.center); cameraRadius = bounds.radius; }
+    if (bounds) view.frame(bounds);
     centerCamera();
     resize();
   } catch (error) {
@@ -246,11 +220,9 @@ listen($('cut'), 'input', renderCut);
 listen($('character'), 'input', renderCharacter);
 listen($('view-reset'), 'click', centerCamera);
 listen($('angle'), 'input', () => {
-  cameraAngle = Number($('angle').value) * Math.PI / 180;
   $('angle-output').textContent = `${$('angle').value}°`;
   $('drift').checked = false;
-  placeCamera(0);
-  orbit?.update();
+  view.setAngle(Number($('angle').value));
 });
 function motionChanged() {
   $('motion-note').textContent = $('motion').checked ? 'Motor quieto en pose de referencia. El sonido cambia la luz.' : 'Arrastra para orbitar. Rueda para acercar.';
@@ -330,25 +302,6 @@ async function loadKernel() {
   renderTransport();
 }
 
-/** One frame of the engine simulation. All state goes in and out through Rust. */
-function stepEngine(time, delta, onset = 0) {
-  // Media time drives the crank: paused audio → zero media delta → frozen crank.
-  const mediaDelta = transport.playing && !transport.audio.seeking ? time - previousMediaTime : 0;
-  previousMediaTime = time;
-  const character = Number($('character').value);
-  engine.rpm = kernel.engine_rpm(engine.rpm, levels.rms, delta, character);
-  engine.angle = kernel.crank_advance(engine.angle, engine.rpm, mediaDelta);
-  // Onset sync: on a detected attack Rust moves the crank to the nearest power-stroke TDC,
-  // and that frame's explosion uses the attack level (`onset`, unsmoothed relative bass):
-  // the smoothed level has not risen yet at the instant of the attack.
-  const sync = onset > 0 && $('sync').checked;
-  if (sync) engine.angle = kernel.crank_sync(engine.angle, 1);
-  const fuel = sync ? Math.max(levels.bass, onset) : levels.bass;
-  engine.heat = kernel.heat(engine.heat, levels.rms, delta);
-  engine.flame = kernel.flame(engine.flame, levels.bass, levels.rms, delta, character);
-  for (let i = 0; i < 4; i++) engine.combustion[i] = kernel.combustion(engine.angle, i, fuel);
-  engine.spark = kernel.spark(levels.high);
-}
 
 function renderReadouts() {
   for (const name of ['rms', 'bass', 'mid', 'high']) {
@@ -359,8 +312,9 @@ function renderReadouts() {
   $('rpm-output').textContent = `${rpm.toLocaleString('es-ES')} rpm`;
   // Tachometer: 0–8000 rpm over a 240° sweep starting at −120°.
   $('tach-needle').style.transform = `rotate(${-120 + clamp(engine.rpm / 8000) * 240}deg)`;
-  $('onset-output').textContent = onsets.tempo() ? `${onsets.count} · ≈${onsets.tempo()} por minuto` : String(onsets.count);
-  $('onset-pulse').classList.toggle('on', onsetFlash > 0);
+  const count = sim.onsets.count, tempo = sim.onsets.tempo();
+  $('onset-output').textContent = tempo ? `${count} · ≈${tempo} por minuto` : String(count);
+  $('onset-pulse').classList.toggle('on', sim.onsetLit);
   document.querySelectorAll('.shift-lights span').forEach((light, i) => light.classList.toggle('on', engine.rpm >= 6000 + i * 300));
 }
 
@@ -393,15 +347,11 @@ function animate(now) {
     // The module receives only smoothed relative levels and bounded engine values.
     Object.assign(levels, smoothed);
     // Onsets use the unsmoothed relative bass: smoothing would blunt the attacks.
-    const onset = transport.playing && !transport.audio.seeking && onsets.update({ bass: relative.bass, time }).onset;
-    stepEngine(time, delta, onset ? relative.bass : 0);
-    if (onset) {
-      onsetFlash = 0.15;
-      onsetLog.push({ time, combustion: Math.max(...engine.combustion) });
-      if (onsetLog.length > 256) onsetLog.shift();
-    } else {
-      onsetFlash = Math.max(0, onsetFlash - delta);
-    }
+    sim.step(kernel, {
+      time, delta, levels, relativeBass: relative.bass,
+      running: transport.playing && !transport.audio.seeking,
+      character: Number($('character').value), sync: $('sync').checked,
+    });
   }
   values = engineValues();
   const reducedMotion = $('motion').checked;
@@ -410,7 +360,7 @@ function animate(now) {
   backdrop?.update({ time: reducedMotion ? 0 : motionTime, ...musicColor(levels), energy: levels.rms, heat: engine.heat, aspect: camera.aspect, fog: scene.fog.color });
   if ($('drift').checked && !$('motion').checked) {
     // Authored drift on the motion clock: keeps the camera alive while audio is paused.
-    placeCamera(Math.sin(motionTime * 0.05) * 0.12);
+    view.place(Math.sin(motionTime * 0.05) * 0.12);
     orbit?.update();
   }
   if (renderer && visualizer) renderer.render(scene, camera);
@@ -450,9 +400,9 @@ if (params.has('test')) {
     ready: Boolean(kernel && renderer && visualizer), state: transport.state, playing: transport.playing,
     time: transport.audio.currentTime, motionTime, duration: transport.duration, gain: transport.gain,
     loop: transport.audio.loop, muted: transport.muted, features: { ...features }, levels: { ...levels }, values: engineValues(),
-    engine: { angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame, combustion: [...engine.combustion], spark: engine.spark },
+    engine: sim.snapshot(),
     modelSource, renderScale,
-    onsets: { count: onsets.count, tempo: onsets.tempo(), log: onsetLog.map((entry) => ({ ...entry })), sync: $('sync').checked },
+    onsets: { count: sim.onsets.count, tempo: sim.onsets.tempo(), log: sim.onsetLog.map((entry) => ({ ...entry })), sync: $('sync').checked },
     reducedMotion: $('motion').checked, camera: camera.position.toArray(),
     drawCalls: renderer?.info.render.calls, geometries: renderer?.info.memory.geometries, fps,
     contextState: transport.context?.state, graphGain: transport.volume?.gain.value,
