@@ -182,6 +182,30 @@ pub extern "C" fn crank_seed(time: f32) -> f32 {
     wrap_cycle(time * IDLE_TURNS_PER_S * TAU)
 }
 
+/// Margen tras el punto muerto superior al que `crank_sync` lleva el cigüeñal (Designed).
+/// 2° deja la combustión en ≈0.9 del pico; justo antes del PMS valdría 0.
+pub const SYNC_LEAD: f32 = 2.0 * PI / 180.0;
+
+/// Anclaje de fase a un onset detectado (fase 8).
+///
+/// - Si `onset >= 0.5` (el host pasa 1 en el frame del ataque y 0 en los demás), lleva el
+///   ángulo al punto muerto superior de explosión **más cercano** más `SYNC_LEAD`. Los PMS
+///   de explosión están cada media vuelta (múltiplos de π: cilindros 1, 3, 4 y 2), así que
+///   el salto nunca supera 90° de cigüeñal y el cilindro que toca explota con el ataque.
+/// - Sin onset (`onset` < 0.5, `NaN` o infinito negativo), devuelve el ángulo sin cambios.
+/// - `angle` no finito → 0. Salida siempre en `[0, CYCLE)`.
+/// - Función pura: el host decide cuándo hay onset; Rust solo decide dónde cae el cigüeñal.
+#[unsafe(no_mangle)]
+pub extern "C" fn crank_sync(angle: f32, onset: f32) -> f32 {
+    let angle = wrap_cycle(angle);
+    if onset.is_nan() || onset < 0.5 {
+        return angle;
+    }
+    // Se mide desde SYNC_LEAD para que el ángulo ya anclado no se mueva al repetir.
+    let half_turns = ((angle - SYNC_LEAD) / PI).round();
+    wrap_cycle(half_turns * PI + SYNC_LEAD)
+}
+
 /// Intensidad de la combustión (0–1) de un cilindro según el ángulo del ciclo y los graves.
 ///
 /// - `cylinder` es el índice 0–3 de los cilindros 1–4 (se recibe como `f32` para poder
@@ -678,6 +702,44 @@ mod tests {
         );
         let off = (0..90).fold(fire, |f, _| flame(f, 0.5, 0.8, dt, 1.0));
         assert!(off < 0.01, "apagada tras 1.5 s: {off}");
+    }
+
+    #[test]
+    fn crank_sync_snaps_to_the_nearest_power_stroke_and_fires_it() {
+        for step in 0..720 {
+            let angle = step as f32 * DEG;
+            let synced = crank_sync(angle, 1.0);
+            assert!(in_cycle(synced), "{synced}");
+            // Salto mínimo: nunca más de 90° (± redondeo).
+            let jump = (synced - angle).rem_euclid(CYCLE);
+            let jump = jump.min(CYCLE - jump);
+            assert!(
+                jump <= 90.0 * DEG + SYNC_LEAD + 1e-4,
+                "{step}°: salto {jump}"
+            );
+            // El cilindro que toca explota con el ataque.
+            let strongest = (0..4)
+                .map(|c| combustion(synced, c as f32, 1.0))
+                .fold(0.0, f32::max);
+            assert!(strongest > 0.85, "{step}°: combustión {strongest}");
+            // Idempotente: anclar dos veces no mueve más el cigüeñal.
+            assert!((crank_sync(synced, 1.0) - synced).abs() < 1e-5, "{step}°");
+        }
+        // Cerca del final del ciclo se envuelve al PMS del cilindro 1 (0°).
+        assert!((crank_sync(CYCLE - 0.01, 1.0) - SYNC_LEAD).abs() < 1e-5);
+    }
+
+    #[test]
+    fn crank_sync_without_onset_or_with_hostile_inputs_is_safe() {
+        for onset in [0.0, 0.49, -1.0, f32::NAN, f32::NEG_INFINITY] {
+            assert_eq!(crank_sync(1.234, onset), 1.234, "onset {onset}");
+        }
+        for angle in HOSTILE {
+            for onset in HOSTILE {
+                assert!(in_cycle(crank_sync(angle, onset)), "{angle}, {onset}");
+            }
+        }
+        assert_eq!(crank_sync(f32::NAN, 0.0), 0.0);
     }
 
     #[test]

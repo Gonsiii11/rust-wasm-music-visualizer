@@ -131,3 +131,6 @@ select { width: 100%; min-height: 40px; margin-top: 6px; padding: 6px 10px; bord
   .tach-dial { width: 72px; height: 72px; }
   .shift-lights { gap: 3px; } .shift-lights span { width: 8px; height: 8px; }
 }
+
+.onset-pulse { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--mint); opacity: 0.15; vertical-align: middle; }
+.onset-pulse.on { opacity: 1; }

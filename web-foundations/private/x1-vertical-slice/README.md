@@ -6,7 +6,10 @@ explosión del cilindro que está en su carrera de explosión (orden 1‑3‑4�
 agudos hacen saltar chispas en las bujías y la energía sostenida calienta el colector.
 La escena cambia de color según la banda que domina (graves rojo anaranjado, medios
 cian, agudos violeta) y las explosiones se vuelven blanco azuladas con graves muy
-fuertes. Son lecturas de **energía**, no detección de beats.
+fuertes. Las barras son lecturas de **energía**. Aparte, una regla explícita detecta
+**onsets** (ataques) de graves y, con la sincronía activada, ancla el cigüeñal para que
+el cilindro que toca explote con el golpe (fase 8, medido en `docs/ONSETS.md`). No es un
+seguidor de beats ni de compás.
 
 Construido sobre la plantilla X1 / Tidal Orrery (Vite + JavaScript + Rust sin
 dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia en
@@ -32,6 +35,7 @@ dependencias compilado a Wasm + Three.js). La orrery se conserva como referencia
 | `engine_rpm(previous, rms, delta, character)` | Persigue `900 + rms·6600`; sube rápido (según el carácter), baja en ≈0,9 s; el limitador rebota ≈250 rpm al pasar de 7200 | 900–7500 rpm |
 | `crank_advance(angle, rpm, media_delta)` | Avanza el ciclo de 720° con el tiempo del audio; si el tiempo salta (negativo, no finito, > 0,25 s) no avanza | 0–4π |
 | `crank_seed(time)` | Ángulo de arranque tras seek o reinicio; `crank_seed(0) = 0` | 0–4π |
+| `crank_sync(angle, onset)` | Con onset, salta al punto muerto superior de explosión más cercano + 2° (≤ 90°); sin onset, no cambia | 0–4π |
 | `combustion(angle, cylinder, bass)` | Destello del cilindro tras su punto muerto superior, orden 1‑3‑4‑2, cae en ≈60°, escala con `bass^1.5` | 0–1 |
 | `spark(high)` | 0 hasta 0,15 de agudos; después, curva cuadrática | 0–1 |
 | `heat(previous, rms, delta)` | Se calienta en ≈4 s y se enfría en ≈8 s | 0–1 |
@@ -161,7 +165,7 @@ MediaElementAudioSourceNode → GainNode → AnalyserNode → speakers
 | --- | --- |
 | `src/audio.js` | One media element, one graph, startup cancellation, transport, URL/node disposal |
 | `src/features.js` | Pure RMS/low-mid-high extraction and finite normalized readings |
-| `src/rhythm.js` | Explainable onset tracker: bounded BPM estimate and beat pulse |
+| `src/rhythm.js` | Explicit bass onset rule on media time (validated in `docs/ONSETS.md`) |
 | `rust/src/lib.rs` | Pure smoothing and bounded visual mappings; native tests |
 | `src/main.js` | DOM, keyboard, Wasm loading, camera, renderer, scheduling and teardown |
 | `src/visualizers/tidal-orrery.js` | Owned scene subtree: geometry, materials, lighting, motion, disposal |
@@ -173,11 +177,12 @@ FFT bin `i` is `i * sampleRate / fftSize` Hz. Low uses 35–250 Hz, mids use
 250–2000 Hz and highs use 2–10 kHz (bounded by Nyquist). Each band sums linear power `10^(dB/10)`, takes the
 square root, multiplies by a Designed factor of 2, and clamps to 0–1. An RMS gate
 below 0.002 suppresses residual FFT history. Values are **Computed relative
-features**, not calibrated loudness or pitch detection. `src/rhythm.js` watches
-repeated low-frequency rises and reports a bounded BPM *estimate* plus a short
-beat pulse; its adaptive threshold is `baseline × thresholdFactor` with a small
-floor. It is an onset teaching example, not a production-grade tempo tracker.
-Students should tune and test the factor rather than hide it as unexplained magic.
+features**, not calibrated loudness or pitch detection. `src/rhythm.js` finds bass
+onsets on media time: adaptive threshold `max(floor, baseline × factor)`, a minimum
+rise from the last valley, re-arming after a 40 % fall from the attack peak, and a
+minimum interval. It reports onsets and an onsets-per-minute estimate, not a
+production-grade beat tracker. Its constants are Designed and tested in
+`test/rhythm.test.mjs`; precision and latency are measured in `docs/ONSETS.md`.
 
 Gain is before the analyser, so quieter output makes a quieter sculpture. The
 slider only attenuates: it does not add clipping by amplifying above unity. The
@@ -274,12 +279,13 @@ Before a public classroom release, also listen on the intended speaker path and
 try a physical phone, target codecs and screen reader. Browser automation verifies
 state and signal values; it cannot certify listening comfort or every device.
 
-## Isolated optional extension — future beat events
+## Onset sync (phase 8)
 
-The specimen includes a deliberately small `rhythm.js` detector receiving RMS,
-bass and media timestamps. Give it explicit previous state, a threshold and a
-minimum event interval. Test synthetic onset sequences, silence, repeated events,
-seek/reset and reduced-motion suppression. Students can replace it with
+`rhythm.js` is now connected: it receives the unsmoothed relative bass level and
+media time, and `crank_sync` (Rust) anchors the crank to the nearest power stroke
+on each detected onset. It is validated with synthetic regular, irregular, silent,
+sustained-bass, pause/seek/loop and frame-rate scenarios (`test/rhythm.test.mjs`)
+and measured in Chromium (`docs/ONSETS.md`). Students can replace it with
 autocorrelation or a dedicated DSP crate only after they can explain the trade-off.
 
 ## References and provenance

@@ -11,6 +11,7 @@
 <li><strong>Web Audio mide.</strong> Elemento → <code>GainNode</code> → <code>AnalyserNode</code> → altavoces. La ganancia cambia lo que oyes y lo que ve el motor.</li>
 <li><strong>JavaScript calcula cuatro lecturas (Computed).</strong> RMS y energía de graves (35–250 Hz), medios (250–2000 Hz) y agudos (2–10 kHz), de 0 a 1.</li>
 <li><strong>Un seguidor de nivel (Designed) las hace relativas.</strong> Cada lectura se divide por su propio pico reciente, que cae con una constante de 8 s, con un suelo mínimo para no amplificar ruido. Así una pista tranquila también mueve el motor.</li>
+<li><strong>Una regla explícita detecta onsets.</strong> <code>src/rhythm.js</code> compara los graves relativos (sin suavizar) con su media reciente y marca un ataque cuando suben de golpe. Usa el tiempo del audio, no los frames. Precisión y latencia medidas en <code>docs/ONSETS.md</code>.</li>
 <li><strong>Rust suaviza y simula.</strong> El host guarda el estado (ángulo, rpm, calor, llama) y se lo pasa a Rust en cada frame. Rust devuelve el siguiente estado, siempre finito y acotado.</li>
 <li><strong>Three.js dibuja.</strong> El GLB (cigüeñal, bielas y pistones) se mueve con su propia animación en pausa, colocada según el ángulo. Bloque, culata, colector y bujías son geometría propia, abierta por un plano de recorte con depth test real.</li>
 </ol>
@@ -20,6 +21,7 @@
 <tr><td><code>engine_rpm(previous, rms, delta, character)</code></td><td>Las revoluciones persiguen <code>900 + rms·6600</code>. Suben deprisa (más o menos según el carácter) y bajan despacio. Al pasar de 7200 el limitador las hace rebotar unas 250 rpm.</td><td>900–7500 rpm</td></tr>
 <tr><td><code>crank_advance(angle, rpm, media_delta)</code></td><td>Avanza el ciclo de cuatro tiempos con el tiempo del audio. Si el tiempo salta (seek, valores raros, más de 0,25 s) no avanza.</td><td>0–4π rad (720°)</td></tr>
 <tr><td><code>crank_seed(time)</code></td><td>Ángulo de arranque tras un salto o reinicio. El mismo tiempo da siempre el mismo ángulo; <code>crank_seed(0) = 0</code>.</td><td>0–4π rad</td></tr>
+<tr><td><code>crank_sync(angle, onset)</code></td><td>Con un onset detectado, lleva el cigüeñal al punto muerto superior de explosión más cercano (más 2°), así que el cilindro que toca explota con el golpe. Nunca salta más de 90°. Sin onset, no cambia nada.</td><td>0–4π rad</td></tr>
 <tr><td><code>combustion(angle, cylinder, bass)</code></td><td>Destello de cada cilindro justo tras su punto muerto superior, en orden 1‑3‑4‑2, que se apaga en unos 60°. Escala con <code>bass^1.5</code>. Cilindros fuera de 0–3 → 0.</td><td>0–1</td></tr>
 <tr><td><code>spark(high)</code></td><td>Chispas: nada por debajo de 0,15 de agudos; por encima, curva cuadrática.</td><td>0–1</td></tr>
 <tr><td><code>heat(previous, rms, delta)</code></td><td>Calor del colector: se calienta en ≈4 s y se enfría en ≈8 s.</td><td>0–1</td></tr>

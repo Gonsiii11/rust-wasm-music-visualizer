@@ -7,6 +7,7 @@ import { AudioTransport } from './audio.js';
 import { clamp, createLevelFollower, formatTime, silence } from './features.js';
 import { createVisualizer, musicColor } from './visualizers/engine-cutaway.js';
 import { createBackdrop } from './backdrop.js';
+import { createOnsetDetector } from './rhythm.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ const events = new AbortController();
 const listen = (target, type, callback) => target.addEventListener(type, callback, { signal: events.signal });
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 $('motion').checked = motionPreference.matches;
-const KERNEL_EXPORTS = ['smooth', 'engine_rpm', 'crank_advance', 'crank_seed', 'combustion', 'spark', 'heat', 'flame'];
+const KERNEL_EXPORTS = ['smooth', 'engine_rpm', 'crank_advance', 'crank_seed', 'combustion', 'spark', 'heat', 'flame', 'crank_sync'];
 const CHARACTERS = ['Tranquilo', 'Deportivo', 'Carreras'];
 const DEFAULT_CUT = 70;
 const DEFAULT_CHARACTER = 1;
@@ -30,6 +31,10 @@ let smoothed = silence();
 const features = silence();
 const levels = silence();
 const follower = createLevelFollower();
+// Explicit onset rule (src/rhythm.js, validated in docs/ONSETS.md). Runs on media time.
+const onsets = createOnsetDetector();
+const onsetLog = []; // Media times of recent onsets, for the ?test diagnostics.
+let onsetFlash = 0;
 // Engine state lives in the host; Rust receives it as `previous` every frame.
 const engine = { angle: 0, rpm: IDLE_RPM, heat: 0, flame: 0, combustion: [0, 0, 0, 0], spark: 0 };
 let previousMediaTime = 0;
@@ -58,6 +63,9 @@ function engineValues() {
 function clearHistory() {
   smoothed = silence();
   follower.reset();
+  onsets.reset(transport?.audio.currentTime || 0);
+  onsetFlash = 0;
+  onsetLog.length = 0;
   Object.assign(features, silence());
   Object.assign(levels, silence());
   const time = transport?.audio.currentTime || 0;
@@ -258,6 +266,7 @@ function reset() {
   setCut(DEFAULT_CUT);
   $('character').value = String(DEFAULT_CHARACTER);
   renderCharacter();
+  $('sync').checked = true;
   transport.reset();
   clearHistory();
   motionChanged();
@@ -322,16 +331,22 @@ async function loadKernel() {
 }
 
 /** One frame of the engine simulation. All state goes in and out through Rust. */
-function stepEngine(time, delta) {
+function stepEngine(time, delta, onset = 0) {
   // Media time drives the crank: paused audio → zero media delta → frozen crank.
   const mediaDelta = transport.playing && !transport.audio.seeking ? time - previousMediaTime : 0;
   previousMediaTime = time;
   const character = Number($('character').value);
   engine.rpm = kernel.engine_rpm(engine.rpm, levels.rms, delta, character);
   engine.angle = kernel.crank_advance(engine.angle, engine.rpm, mediaDelta);
+  // Onset sync: on a detected attack Rust moves the crank to the nearest power-stroke TDC,
+  // and that frame's explosion uses the attack level (`onset`, unsmoothed relative bass):
+  // the smoothed level has not risen yet at the instant of the attack.
+  const sync = onset > 0 && $('sync').checked;
+  if (sync) engine.angle = kernel.crank_sync(engine.angle, 1);
+  const fuel = sync ? Math.max(levels.bass, onset) : levels.bass;
   engine.heat = kernel.heat(engine.heat, levels.rms, delta);
   engine.flame = kernel.flame(engine.flame, levels.bass, levels.rms, delta, character);
-  for (let i = 0; i < 4; i++) engine.combustion[i] = kernel.combustion(engine.angle, i, levels.bass);
+  for (let i = 0; i < 4; i++) engine.combustion[i] = kernel.combustion(engine.angle, i, fuel);
   engine.spark = kernel.spark(levels.high);
 }
 
@@ -344,6 +359,8 @@ function renderReadouts() {
   $('rpm-output').textContent = `${rpm.toLocaleString('es-ES')} rpm`;
   // Tachometer: 0–8000 rpm over a 240° sweep starting at −120°.
   $('tach-needle').style.transform = `rotate(${-120 + clamp(engine.rpm / 8000) * 240}deg)`;
+  $('onset-output').textContent = onsets.tempo() ? `${onsets.count} · ≈${onsets.tempo()} por minuto` : String(onsets.count);
+  $('onset-pulse').classList.toggle('on', onsetFlash > 0);
   document.querySelectorAll('.shift-lights span').forEach((light, i) => light.classList.toggle('on', engine.rpm >= 6000 + i * 300));
 }
 
@@ -375,7 +392,16 @@ function animate(now) {
     for (const name of ['rms', 'bass', 'mid', 'high']) smoothed[name] = kernel.smooth(smoothed[name], relative[name], delta, tau);
     // The module receives only smoothed relative levels and bounded engine values.
     Object.assign(levels, smoothed);
-    stepEngine(time, delta);
+    // Onsets use the unsmoothed relative bass: smoothing would blunt the attacks.
+    const onset = transport.playing && !transport.audio.seeking && onsets.update({ bass: relative.bass, time }).onset;
+    stepEngine(time, delta, onset ? relative.bass : 0);
+    if (onset) {
+      onsetFlash = 0.15;
+      onsetLog.push({ time, combustion: Math.max(...engine.combustion) });
+      if (onsetLog.length > 256) onsetLog.shift();
+    } else {
+      onsetFlash = Math.max(0, onsetFlash - delta);
+    }
   }
   values = engineValues();
   const reducedMotion = $('motion').checked;
@@ -426,6 +452,7 @@ if (params.has('test')) {
     loop: transport.audio.loop, muted: transport.muted, features: { ...features }, levels: { ...levels }, values: engineValues(),
     engine: { angle: engine.angle, rpm: engine.rpm, heat: engine.heat, flame: engine.flame, combustion: [...engine.combustion], spark: engine.spark },
     modelSource, renderScale,
+    onsets: { count: onsets.count, tempo: onsets.tempo(), log: onsetLog.map((entry) => ({ ...entry })), sync: $('sync').checked },
     reducedMotion: $('motion').checked, camera: camera.position.toArray(),
     drawCalls: renderer?.info.render.calls, geometries: renderer?.info.memory.geometries, fps,
     contextState: transport.context?.state, graphGain: transport.volume?.gain.value,

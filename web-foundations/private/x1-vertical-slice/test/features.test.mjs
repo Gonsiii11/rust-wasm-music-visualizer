@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractFeatures, formatTime } from '../src/features.js';
-import { BeatTracker } from '../src/rhythm.js';
 
 test('silence, empty buffers and invalid sample rates stay zero', () => {
   const zero = { rms: 0, bass: 0, mid: 0, high: 0 };
@@ -36,17 +35,6 @@ test('time formatting tolerates unavailable metadata', () => {
   assert.equal(formatTime(Infinity), '0:00');
   assert.equal(formatTime(125.9), '2:05');
 });
-test('beat tracker estimates a bounded tempo from repeated bass onsets', () => {
-  const tracker = new BeatTracker();
-  for (let time = 0; time < 0.2; time += 0.04) tracker.update({ bass: 0.05, rms: 0.1, time, delta: 0.04 });
-  tracker.update({ bass: 0.8, rms: 0.8, time: 0.2, delta: 0.04 });
-  tracker.update({ bass: 0.02, rms: 0.1, time: 0.25, delta: 0.25 });
-  const result = tracker.update({ bass: 0.8, rms: 0.8, time: 0.7, delta: 0.25 });
-  assert.equal(result.bpm, 120);
-  assert.equal(result.beatPulse, 1);
-  assert.ok(tracker.update({ bass: 0, rms: 0, time: 0.7, delta: 0.2 }).beatPulse < 1);
-});
-
 test('level follower: silence stays zero, quiet music is lifted, noise floor is not amplified', async () => {
   const { createLevelFollower } = await import('../src/features.js');
   const follower = createLevelFollower();

@@ -17,6 +17,7 @@
 - Propuestas de diseño de la IA no pedidas en el plan: seguidor de nivel adaptativo (`createLevelFollower`), resolución dinámica y frame de precalentamiento.
 - Color según la música (a petición de Iván): `musicColor` y `BAND_HUES` en el módulo, color de la combustión y de las chispas, y su test.
 - Fondo ambiental (a petición de Iván): `src/backdrop.js` con su test, suelo que se funde a transparente y conexión en el host.
+- Fase 8 (a petición de Iván, «haz la fase 8»): regla de onsets reescrita en `src/rhythm.js` (por tiempo del medio, no por frames), `test/rhythm.test.mjs` (8 tests), función Rust `crank_sync` **con su cuerpo** y 2 tests nativos, comprobaciones en `test/wasm-boundary.mjs`, conexión en el host (casilla de sincronía, testigo y contador de onsets, diagnóstico), e2e con WAV sintético de tiempos conocidos y A/B con y sin sincronía, `docs/ONSETS.md`. Se borró el test del antiguo `BeatTracker`. Como en la fase 1, el cuerpo de `crank_sync` lo escribió la IA, no el estudiante (regla 9).
 - <!-- lista concreta por fase -->
 
 ## Qué hice yo

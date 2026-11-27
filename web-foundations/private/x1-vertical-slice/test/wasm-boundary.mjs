@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 const bytes = await readFile(new URL('../public/wasm/visualizer_kernel.wasm', import.meta.url));
 const { instance } = await WebAssembly.instantiate(bytes);
 const { smooth, aperture, core_scale, radiance } = instance.exports;
-const { engine_rpm, crank_advance, crank_seed, combustion, spark, heat, flame } = instance.exports;
-for (const fn of [smooth, aperture, core_scale, radiance, engine_rpm, crank_advance, crank_seed, combustion, spark, heat, flame]) {
+const { engine_rpm, crank_advance, crank_seed, crank_sync, combustion, spark, heat, flame } = instance.exports;
+for (const fn of [smooth, aperture, core_scale, radiance, engine_rpm, crank_advance, crank_seed, crank_sync, combustion, spark, heat, flame]) {
   assert.equal(typeof fn, 'function');
 }
 const hostile = [-Infinity, -100, 0, 0.5, 1, 100, Infinity, NaN];
@@ -47,6 +47,13 @@ for (const a of hostile) {
   }
 }
 assert.equal(crank_seed(0), 0, 'restart seeds the crank at 0');
+for (const a of hostile) for (const b of hostile) within(crank_sync(a, b), 0, CYCLE, `crank_sync(${a}, ${b})`);
+for (let degrees = 0; degrees < 720; degrees += 7) {
+  const synced = crank_sync(degrees * Math.PI / 180, 1);
+  const strongest = Math.max(...[0, 1, 2, 3].map((cylinder) => combustion(synced, cylinder, 1)));
+  assert.ok(strongest > 0.85, `onset at ${degrees}° fires a cylinder (${strongest})`);
+}
+assert.equal(crank_sync(1.25, 0), Math.fround(1.25), 'no onset, no change');
 assert.equal(crank_seed(7.3), crank_seed(7.3), 'seek seeds are repeatable');
 for (const bad of [-0.01, NaN, Infinity, 5]) assert.equal(crank_advance(2, 5000, bad), Math.fround(2), `discontinuity ${bad}`);
 const replayEngine = (hz) => {

@@ -24,12 +24,13 @@ Las lecturas de audio son **Computed** (`src/features.js`, normalizadas 0–1). 
 | Agudos (intensidad) | Interpolación amarillo → blanco cian | Color de las chispas | "Chispas más frías y brillantes" |
 | RMS sostenido | `heat`: envolvente lenta (≈4 s subida, ≈8 s bajada) | Color de cuerpo negro del colector de escape | "Memoria: el motor se calienta en las partes intensas" |
 | Graves + RMS altos | `flame`: umbral con histéresis | Llama en la salida del escape | "Petardeo en los momentos de máxima energía" |
+| Onsets de graves (regla explícita en `src/rhythm.js`, validada en `docs/ONSETS.md`) | `crank_sync`: el cigüeñal salta al punto muerto superior de explosión más cercano (≤ 90°) | El cilindro que toca explota en el instante del ataque; testigo de onset junto al cuentavueltas | "Cada golpe grave es una explosión", ahora también en el tiempo |
 
 **Nivel relativo (Designed):** antes de Rust, cada lectura se divide por su propio pico reciente (cae con una constante de 8 s, con un suelo mínimo). Así una pista tranquila también mueve el motor y una muy fuerte no lo deja saturado. Las lecturas brutas siguen disponibles como `features` en el diagnóstico.
 
 **Carácter del motor (Designed):** Tranquilo, Deportivo o Carreras cambian en Rust la subida de rpm (0,5 / 0,25 / 0,12 s) y los umbrales de la llama (±0,1).
 
-**Lenguaje honesto:** RMS y bandas son *energía*. La interfaz nunca dice "beat". Las explosiones siguen la energía de graves en el momento en que cada cilindro pasa por su carrera de explosión; no están sincronizadas con golpes detectados (eso sería la fase 8, opcional).
+**Lenguaje honesto:** RMS y bandas son *energía*. La interfaz nunca dice "beat". La intensidad de las explosiones sigue la energía de graves. Su *momento* lo decide la sincronía con **onsets detectados** (fase 8): una regla explícita de ataques, validada con señales sintéticas y medida en el navegador (`docs/ONSETS.md`). No es un seguidor de compás.
 
 ## Boceto
 

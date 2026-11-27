@@ -28,6 +28,58 @@ function waveFile() {
   }
   return { name: 'bass-high-silence.wav', mimeType: 'audio/wav', buffer };
 }
+// Onset fixture (docs/ONSETS.md): synthetic kicks at known times. Kick = 150→50 Hz sweep with
+// a 0.2 s release. Hi-hats (7 kHz bursts) sit between the regular kicks and must not count.
+const ONSET_SECTIONS = {
+  regular: Array.from({ length: 10 }, (_, i) => 1 + i * 0.5),
+  irregular: [6.5, 6.8, 7.5, 7.95, 8.85, 9.2, 9.8, 10.6],
+  silence: [], // 11.2–12.5 s
+  drone: [15, 15.5, 16, 16.5], // 60 Hz drone fades in over 12.5–14.5 s; the fade is not an attack
+};
+const ONSET_TRUTH = Object.values(ONSET_SECTIONS).flat();
+function onsetFile() {
+  const rate = 48000, seconds = 17.5, count = rate * seconds;
+  const buffer = Buffer.alloc(44 + count * 2);
+  buffer.write('RIFF', 0); buffer.writeUInt32LE(buffer.length - 8, 4); buffer.write('WAVEfmt ', 8);
+  buffer.writeUInt32LE(16, 16); buffer.writeUInt16LE(1, 20); buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24); buffer.writeUInt32LE(rate * 2, 28); buffer.writeUInt16LE(2, 32); buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36); buffer.writeUInt32LE(count * 2, 40);
+  const hats = ONSET_SECTIONS.regular.map((t) => t + 0.25);
+  const kick = (t) => { // Phase of an exponential 150→50 Hz sweep, integrated analytically.
+    const f0 = 150, f1 = 50, k = 0.06;
+    const phase = 2 * Math.PI * (f1 * t + (f0 - f1) * k * (1 - Math.exp(-t / k)));
+    return Math.sin(phase) * Math.exp(-t / 0.2) * 0.8;
+  };
+  let seed = 7;
+  const noise = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 1073741824 - 1; };
+  for (let i = 0; i < count; i++) {
+    const time = i / rate;
+    let value = 0;
+    for (const at of ONSET_TRUTH) if (time >= at && time < at + 1) value += kick(time - at);
+    for (const at of hats) if (time >= at && time < at + 0.05) value += Math.sin(2 * Math.PI * 7000 * time) * noise() * 0.25 * Math.exp(-(time - at) / 0.015);
+    if (time >= 12.5) value += Math.sin(2 * Math.PI * 60 * time) * 0.2 * Math.min(1, (time - 12.5) / 2);
+    buffer.writeInt16LE(Math.round(Math.max(-1, Math.min(1, value)) * 32767), 44 + i * 2);
+  }
+  return { name: 'onsets.wav', mimeType: 'audio/wav', buffer };
+}
+/** One-to-one matching: a detection counts if it is −50…+150 ms from an unused true attack. */
+function scoreOnsets(truth, detected) {
+  const used = new Set();
+  const latencies = [];
+  for (const at of truth) {
+    const index = detected.findIndex((d, i) => !used.has(i) && d.time - at >= -0.05 && d.time - at <= 0.15);
+    if (index >= 0) { used.add(index); latencies.push(detected[index].time - at); }
+  }
+  const hits = latencies.length;
+  const sorted = [...latencies].sort((a, b) => a - b);
+  return {
+    truth: truth.length, detected: detected.length, hits, misses: truth.length - hits, falsePositives: detected.length - hits,
+    precision: detected.length ? hits / detected.length : 1, recall: truth.length ? hits / truth.length : 1,
+    medianLatencyMs: hits ? Math.round(sorted[Math.floor(hits / 2)] * 1000) : null,
+    maxLatencyMs: hits ? Math.round(sorted.at(-1) * 1000) : null,
+  };
+}
+const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0; };
 const diagnostic = (page) => page.evaluate(() => window.orreryTest());
 const seed = (page, time) => page.evaluate((t) => window.engineSeed(t), time);
 async function ready(page, query = '') {
@@ -161,6 +213,47 @@ test('prediction (docs/PREDICCION.md): highs give sparks without explosions; bas
   expect(bass.combustion).toBeGreaterThan(0.5);
   expect(bass.flame).toBeGreaterThan(0.5);
   expect(bass.spark).toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});
+
+test('onsets (docs/ONSETS.md): attacks found at known times, none in silence, and sync fires a cylinder on each one', async ({ page }, testInfo) => {
+  test.setTimeout(150000);
+  const errors = watchConsole(page);
+  await ready(page);
+  await page.locator('#file').setInputFiles(onsetFile());
+  await expect.poll(async () => (await diagnostic(page)).duration).toBe(17.5);
+  const fps = page.evaluate(() => new Promise((done) => {
+    let frames = 0; const start = performance.now();
+    (function tick() { frames++; if (performance.now() - start < 16000) requestAnimationFrame(tick); else done(Math.round(frames * 1000 / (performance.now() - start))); })();
+  }));
+  await page.locator('#play').click();
+  await expect.poll(async () => (await diagnostic(page)).playing).toBe(true);
+  await expect.poll(async () => (await diagnostic(page)).time, { timeout: 30000, intervals: [250] }).toBeGreaterThan(17.2);
+  const synced = (await diagnostic(page)).onsets;
+  await expect.poll(async () => (await diagnostic(page)).playing, { timeout: 5000 }).toBe(false); // ended
+  const sections = Object.fromEntries(Object.entries({ regular: [0.5, 6.2], irregular: [6.2, 11.2], silence: [11.2, 12.5], drone: [12.5, 17.5] })
+    .map(([name, [from, to]]) => [name, scoreOnsets(ONSET_SECTIONS[name], synced.log.filter((d) => d.time >= from && d.time < to))]));
+  const overall = scoreOnsets(ONSET_TRUTH, synced.log);
+  const firedWithSync = median(synced.log.map((d) => d.combustion));
+  // A/B: same file with sync off, first 6 s (regular section) only.
+  await page.locator('#sync').uncheck();
+  await setRange(page, 'seek', 0);
+  await page.locator('#play').click();
+  await expect.poll(async () => (await diagnostic(page)).playing).toBe(true);
+  await expect.poll(async () => (await diagnostic(page)).time, { timeout: 20000, intervals: [250] }).toBeGreaterThan(6.2);
+  const unsynced = (await diagnostic(page)).onsets;
+  const firedWithoutSync = median(unsynced.log.map((d) => d.combustion));
+  const droneTimes = synced.log.filter((d) => d.time >= 12.5).map((d) => Math.round(d.time * 1000) / 1000);
+  const result = { overall, sections, droneTimes, tempo: synced.tempo, fps: await fps, firedWithSync, firedWithoutSync,
+    date: new Date().toISOString(), browser: `chromium ${page.context().browser()?.version()}`, gpu: Boolean(process.env.PW_GPU) };
+  await testInfo.attach('onsets', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
+  console.log('Onset result:', JSON.stringify(result));
+  // Thresholds fixed before measuring (docs/ONSETS.md).
+  expect(overall.precision).toBeGreaterThanOrEqual(0.9);
+  expect(overall.recall).toBeGreaterThanOrEqual(0.9);
+  expect(sections.silence.detected).toBe(0);
+  expect(overall.medianLatencyMs).toBeLessThanOrEqual(120);
+  expect(firedWithSync).toBeGreaterThanOrEqual(0.5);
   expect(errors).toEqual([]);
 });
 

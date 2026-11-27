@@ -215,3 +215,15 @@ por los tests: `dispose()` no liberaba `map` (la expresión `/Map$/` no casa con
 momentos distintos. Una carrera en un e2e solo aparecía con la GPU: se espera al
 evento `playing` antes de cargar un archivo inválido.
 Puede fallar: el rendimiento con SwiftShader (ver `docs/JUSTIFICACION-TECNICA.md`).
+
+## Paso 9 — onsets detectados y sincronía (fase 8)
+
+Archivos: `src/rhythm.js`, `test/rhythm.test.mjs`, `rust/src/lib.rs` (`crank_sync`,
+`SYNC_LEAD`), `src/main.js`, `index.html`, `test/wasm-boundary.mjs`,
+`test/e2e/instrument.spec.js` (`onsetFile()`), `docs/ONSETS.md`.
+La regla se ajustó con barridos sintéticos a 10–144 FPS antes de tocar el navegador.
+Tres versiones: umbral sobre la media (perdía golpes cercanos), rearme por caída del
+pico (disparaba en la cola) y subida mínima desde el valle (la actual). Hay que
+anclar 2° después del PMS: justo antes, la combustión vale 0.
+Puede fallar: a muy pocos FPS (≈10–13) sobre un graves sostenido (ver `docs/ONSETS.md`).
+
