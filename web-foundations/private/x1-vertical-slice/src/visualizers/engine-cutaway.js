@@ -51,6 +51,28 @@ export function hash(n) {
 /** Blackbody-like ramp for exhaust heat: black → dull red → orange → pale yellow. */
 const HEAT_STOPS = [[0, 0x000000], [0.3, 0x2a0400], [0.55, 0x7a1400], [0.8, 0xd04a00], [1, 0xffb060]];
 
+/** Designed hue of each band (0–1 turn): bass red-orange, mids cyan, highs violet. */
+export const BAND_HUES = Object.freeze({ bass: 0.03, mid: 0.52, high: 0.75 });
+
+/**
+ * Colour of the song (Designed): circular mean of the band hues weighted by their levels.
+ * Saturation follows total energy; silence gives saturation 0 (neutral). Pure function.
+ */
+export function musicColor(features = {}) {
+  let x = 0, y = 0, total = 0;
+  for (const [band, hue] of Object.entries(BAND_HUES)) {
+    const level = unit(features[band]);
+    x += Math.cos(hue * TAU) * level;
+    y += Math.sin(hue * TAU) * level;
+    total += level;
+  }
+  if (total < 1e-4) return { hue: 0.6, saturation: 0 };
+  const hue = ((Math.atan2(y, x) / TAU) % 1 + 1) % 1;
+  // Agreement between bands (vector length / total) keeps a muddy mix less saturated.
+  const agreement = Math.hypot(x, y) / total;
+  return { hue, saturation: Math.min(1, total * 1.2) * (0.35 + 0.65 * agreement) };
+}
+
 /** Find the GLB parts listed in PARTS. Returns null unless all nine are present. */
 export function mapParts(root) {
   const found = { pistons: [], rods: [], crank: null };
@@ -85,7 +107,8 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   const steel = new THREE.MeshStandardMaterial({ color: '#c9cdd2', metalness: 1, roughness: 0.24 });
   const pistonMetal = new THREE.MeshStandardMaterial({ color: '#dadcdf', metalness: 0.8, roughness: 0.3 });
   const manifoldMetal = new THREE.MeshStandardMaterial({ color: '#3b3533', metalness: 0.8, roughness: 0.45, emissive: '#000000' });
-  const floorMaterial = new THREE.MeshLambertMaterial({ color: '#15191c' });
+  // The floor is a pool of light that fades to transparent, so the host's backdrop shows beyond it.
+  const floorMaterial = new THREE.MeshLambertMaterial({ color: '#15191c', vertexColors: true, transparent: true, depthWrite: false });
   const glow = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
 
   const addMesh = (geometry, material, parent = root, name) => {
@@ -363,11 +386,24 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   interior.add(sparks);
 
   // --- Stage: floor and lights ---------------------------------------------------------
-  const floor = addMesh(new THREE.CircleGeometry(9, 64), floorMaterial);
+  const floorGeometry = new THREE.CircleGeometry(7.5, 96, 0, TAU);
+  {
+    const position = floorGeometry.attributes.position;
+    const rgba = new Float32Array(position.count * 4);
+    for (let i = 0; i < position.count; i++) {
+      const r = Math.hypot(position.getX(i), position.getY(i));
+      const t = Math.min(1, Math.max(0, (r - 3.2) / (7.5 - 3.2)));
+      rgba.set([1, 1, 1, 1 - t * t * (3 - 2 * t)], i * 4); // smoothstep fade to the rim
+    }
+    floorGeometry.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+  }
+  const floor = addMesh(floorGeometry, floorMaterial);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = LAYOUT.floorY;
   floor.castShadow = false;
-  root.add(new THREE.HemisphereLight('#dfe8f0', '#1a1410', 0.6));
+  const ambient = new THREE.HemisphereLight('#dfe8f0', '#1a1410', 0.6);
+  ambient.name = 'Ambient light';
+  root.add(ambient);
   const key = new THREE.DirectionalLight('#ffe1bf', 3.2);
   key.name = 'Key light';
   key.position.set(4, 7.5, 5);
@@ -386,6 +422,10 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   root.userData.bounds = { center: [0.55, 1.0, -0.2], radius: 3.7 };
 
   const heatColor = new THREE.Color();
+  const paintBase = new THREE.Color('#8c1c1c');
+  const songColor = new THREE.Color();
+  const coolFlash = new THREE.Color('#ff7a2e'), hotFlash = new THREE.Color('#a9dcff');
+  const lowSpark = new THREE.Color('#ffc861'), highSpark = new THREE.Color('#bff6ff');
   const stopA = new THREE.Color(), stopB = new THREE.Color();
   function blackbody(heat) {
     for (let i = 1; i < HEAT_STOPS.length; i++) {
@@ -428,6 +468,8 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       chambers.forEach((flash, i) => {
         const level = unit(combustion[i]);
         flash.material.opacity = Math.sqrt(level); // perceptual brightness
+        // Hotter combustion with stronger bass: orange → blue-white.
+        flash.material.color.copy(coolFlash).lerp(hotFlash, unit(features.bass) ** 2);
         flash.visible = level > 0.003;
         if (level > strongest) { strongest = level; strongestIndex = i; }
       });
@@ -436,6 +478,7 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       combustionLight.position.x = still ? 0 : LAYOUT.cylinderX[strongestIndex];
 
       updateSparks(values.spark, still ? 0 : time);
+      sparkMaterial.color.copy(lowSpark).lerp(highSpark, unit(features.high));
 
       const flame = unit(values.flame);
       flameGroup.visible = flame > 0.01;
@@ -447,7 +490,13 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       const heat = unit(values.heat);
       manifoldMetal.emissive.copy(blackbody(heat));
       manifoldMetal.emissiveIntensity = heat * 1.5;
-      rim.color.setHSL(0.6 - unit(features.mid) * 0.45, 0.65, 0.68);
+      // Colour of the song: rim light, sky of the ambient light and the rocker cover paint.
+      const { hue, saturation } = musicColor(features);
+      songColor.setHSL(hue, saturation, 0.62);
+      rim.color.copy(songColor);
+      rim.intensity = 2.2 + saturation * 1.6;
+      ambient.color.setHSL(hue, saturation * 0.45, 0.82);
+      paint.color.copy(paintBase).lerp(songColor.setHSL(hue, 0.75, 0.32), saturation * 0.7);
     },
     resize({ width, height, pixelRatio }) {
       // Layout belongs to the host camera.

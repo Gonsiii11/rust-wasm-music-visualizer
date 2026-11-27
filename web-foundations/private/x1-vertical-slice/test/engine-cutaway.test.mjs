@@ -179,3 +179,28 @@ test('dispose releases every geometry, material and texture exactly once and is 
   const missed = [...counts].filter(([, count]) => count !== 1).map(([r, count]) => `${r.type ?? r.constructor.name}:${count}`);
   assert.deepEqual(missed, []);
 });
+
+test('colour of the song: silence is neutral, bands pull towards their hues, same levels give the same colours', async () => {
+  const { musicColor, BAND_HUES } = await import('../src/visualizers/engine-cutaway.js');
+  assert.equal(musicColor({ rms: 0, bass: 0, mid: 0, high: 0 }).saturation, 0);
+  assert.equal(musicColor({ bass: NaN, mid: -1, high: Infinity }).saturation >= 0, true);
+  for (const band of ['bass', 'mid', 'high']) {
+    const { hue, saturation } = musicColor({ [band]: 1 });
+    assert.ok(Math.abs(hue - BAND_HUES[band]) < 1e-9, `${band} hue`);
+    assert.ok(saturation > 0.9);
+  }
+  assert.ok(musicColor({ bass: 0.2 }).saturation < musicColor({ bass: 0.8 }).saturation, 'more energy, more colour');
+  const features = { rms: 0.5, bass: 0.9, mid: 0.1, high: 0.1 };
+  const { visualizer, root } = setup({}, features);
+  const colours = () => ['Rim light', 'Ambient light'].map((n) => root.getObjectByName(n).color.getHex())
+    .concat(root.getObjectByName('Rocker cover').material.color.getHex(), root.getObjectByName('Combustion 1').material.color.getHex());
+  visualizer.update({ values: loudValues(), time: 1 });
+  const warm = colours();
+  Object.assign(features, { bass: 0.05, mid: 0.1, high: 0.9 });
+  visualizer.update({ values: loudValues(), time: 1 });
+  assert.notDeepEqual(colours(), warm, 'highs change the colours');
+  Object.assign(features, { bass: 0.9, mid: 0.1, high: 0.1 });
+  visualizer.update({ values: loudValues(), time: 1 });
+  assert.deepEqual(colours(), warm, 'same levels, same colours');
+  visualizer.dispose();
+});
