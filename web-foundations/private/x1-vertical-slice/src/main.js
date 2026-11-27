@@ -5,7 +5,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { AudioTransport } from './audio.js';
 import { clamp, createLevelFollower, formatTime, silence } from './features.js';
-import { createVisualizer } from './visualizers/engine-cutaway.js';
+import { createVisualizer, musicColor } from './visualizers/engine-cutaway.js';
+import { createBackdrop } from './backdrop.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +21,7 @@ const CHARACTERS = ['Tranquilo', 'Deportivo', 'Carreras'];
 const DEFAULT_CUT = 70;
 const DEFAULT_CHARACTER = 1;
 const IDLE_RPM = 900;
-let kernel, renderer, orbit, visualizer, environment, fatalError;
+let kernel, renderer, orbit, visualizer, environment, backdrop, fatalError;
 let modelSource = 'pending', modelNotice = 'Cargando modelo del motor…', modelNoticeIsError = false;
 let disposed = false;
 let contextLost = false;
@@ -151,6 +152,8 @@ try {
   scene.environmentIntensity = 0.55;
   room.dispose();
   pmrem.dispose();
+  backdrop = createBackdrop(THREE);
+  scene.add(backdrop.mesh);
   $('fps-readout').textContent = 'WebGL2 listo';
   orbit = new OrbitControls(camera, canvas);
   orbit.enablePan = false;
@@ -375,7 +378,10 @@ function animate(now) {
     stepEngine(time, delta);
   }
   values = engineValues();
-  visualizer?.update({ values, time, motionTime, delta, reducedMotion: $('motion').checked });
+  const reducedMotion = $('motion').checked;
+  visualizer?.update({ values, time, motionTime, delta, reducedMotion });
+  // Ambient backdrop: smoke drifts on the motion clock (still for reduced motion); light follows the song.
+  backdrop?.update({ time: reducedMotion ? 0 : motionTime, ...musicColor(levels), energy: levels.rms, heat: engine.heat, aspect: camera.aspect, fog: scene.fog.color });
   if ($('drift').checked && !$('motion').checked) {
     // Authored drift on the motion clock: keeps the camera alive while audio is paused.
     placeCamera(Math.sin(motionTime * 0.05) * 0.12);
@@ -403,10 +409,12 @@ function dispose() {
   orbit?.dispose();
   visualizer?.dispose();
   environment?.dispose();
+  backdrop?.dispose();
   renderer?.dispose();
   transport.dispose();
   delete window.orreryTest;
   delete window.engineSeed;
+  delete window.engineCombustion;
 }
 listen(window, 'pagehide', (event) => { if (!event.persisted) dispose(); });
 if (import.meta.hot) import.meta.hot.dispose(dispose);
@@ -424,6 +432,7 @@ if (params.has('test')) {
   });
   // Read-only access to the deterministic seed so tests can check seek behaviour.
   window.engineSeed = (time) => kernel?.crank_seed(time);
+  window.engineCombustion = (angle, cylinder, bass) => kernel?.combustion(angle, cylinder, bass);
 }
 renderCut();
 renderCharacter();

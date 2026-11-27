@@ -39,14 +39,30 @@ async function setRange(page, id, value) {
   await page.locator(`#${id}`).fill(String(value));
   await page.locator(`#${id}`).dispatchEvent('input');
 }
-/** Sample the engine every frame inside the page for `ms` and keep the peaks. */
+/**
+ * Sample the engine every frame inside the page for `ms` and keep the peaks. Combustion flashes
+ * last ≈20° of the cycle and a slow frame can skip ≈170°, so for combustion the sampler also
+ * evaluates Rust's combustion over the whole arc the crank swept since the previous frame
+ * (2° steps, at that frame's bass level): what the engine did, independent of frame rate.
+ */
 function peaks(page, ms) {
   return page.evaluate((duration) => new Promise((done) => {
     const out = { combustion: 0, flame: 0, spark: 0, rpm: 0, bass: 0, high: 0, frames: 0 };
     const end = performance.now() + duration;
+    const CYCLE = 4 * Math.PI, STEP = Math.PI / 90;
+    let previousAngle;
     (function tick() {
       const d = window.orreryTest();
       out.combustion = Math.max(out.combustion, ...d.engine.combustion);
+      if (previousAngle !== undefined) {
+        const swept = (d.engine.angle - previousAngle + CYCLE) % CYCLE;
+        for (let a = 0; a <= swept; a += STEP) {
+          for (let cylinder = 0; cylinder < 4; cylinder++) {
+            out.combustion = Math.max(out.combustion, window.engineCombustion(previousAngle + a, cylinder, d.levels.bass));
+          }
+        }
+      }
+      previousAngle = d.engine.angle;
       out.flame = Math.max(out.flame, d.engine.flame);
       out.spark = Math.max(out.spark, d.engine.spark);
       out.rpm = Math.max(out.rpm, d.engine.rpm);
