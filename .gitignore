@@ -1,2 +1,10 @@
 # Local verification captures, not shipped application assets.
 .impeccable/review/
+
+# Private defence material (kept locally, not published).
+web-foundations/private/x1-vertical-slice/docs/DEFENSA.md
+web-foundations/private/x1-vertical-slice/docs/DEFENSA.pdf
+web-foundations/private/x1-vertical-slice/scripts/defensa-pdf.py
+
+# Original uncompressed engine model; the shipped copy is public/models/engine.glb.
+/rigged_4-cylinder_engine_free.glb
