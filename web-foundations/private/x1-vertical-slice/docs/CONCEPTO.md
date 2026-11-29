@@ -2,12 +2,7 @@
 
 ## Declaración conceptual
 
-<!-- TODO Iván: un párrafo propio (5–8 frases). Estructura sugerida:
-1. Qué es: un motor de cuatro cilindros en línea, abierto por un plano de corte, que la música hace funcionar.
-2. Por qué un motor: la escucha como trabajo mecánico; energía que se transforma en movimiento, calor y luz.
-3. Qué debe sentir quien mira: que la canción "empuja" el cigüeñal y que las partes intensas dejan huella (calor).
-4. Qué NO pretende: no es una simulación termodinámica ni un detector de beats; es un mapeo diseñado y honesto.
-5. Por qué el corte: ver el interior sin romper la oclusión; la profundidad física es parte del significado. -->
+Es un motor abierto en el que los pistones se mueven con la energía de la música. Elegí un motor porque me gustan los coches y el sonido del motor. Quien lo mira debería sentir que la música está en sintonía con el movimiento del motor, como si la música moviera el motor: cuando entra el bajo, el cilindro explota. Lo enseño abierto porque así se puede ver de verdad el movimiento de los pistones con la música; si no, solo se vería color. No es un motor real ni sigue el compás de la canción: reacciona a la energía y a los golpes graves con valores decididos para que se vea bien.
 
 ## Característica → propiedad → percepción
 

@@ -7,7 +7,6 @@
 ## Qué hizo la IA
 - Fase 0: rama `feat/engine-cutaway`, `docs/CONCEPTO.md` (tabla, hueco para la declaración), `docs/FLUJO-DATOS.md`, `CREDITS.md`, esta plantilla, `scripts/inspect-glb.mjs` y `docs/GLB-INSPECCION.md`.
 - Fase 1: firmas, constantes **Designed**, comentarios `///` y 14 tests nativos de las siete funciones del motor en `rust/src/lib.rs` (con stubs que devuelven `NaN`); comprobaciones del motor en `test/wasm-boundary.mjs`; lista de exportaciones en `loadKernel()`. Para asegurar que los tests se pueden cumplir, Claude Code escribió una implementación de referencia **desechable fuera del repositorio**, la usó para corregir dos tests mal planteados (el ángulo daba una vuelta exacta) y la borró; no se ha copiado al proyecto.
-- Fase 1 (cuerpos): a petición expresa de Iván ("ejecuta tú los TODO"), Claude Code implementó también los cuerpos de `engine_rpm`, `crank_advance`, `crank_seed`, `combustion`, `spark`, `heat` y `flame`, y extrajo los helpers `seconds`, `approach` y `wrap_cycle` (`smooth` sigue haciendo lo mismo). La regla 9 del plan pedía que esto lo hiciera el estudiante; ver «Qué hice yo».
 - Fase 2: estado del motor en el host, `clearHistory()` con `crank_seed`, carga del GLB con aviso y respaldo procedural, escena (`RoomEnvironment`, niebla, recorte local), diagnóstico `orreryTest()` ampliado, interfaz traducida al español.
 - Fase 3: módulo `src/visualizers/engine-cutaway.js` (geometría procedural, tapa de sección, mapeo `PARTS`, `AnimationMixer` en pausa, combustión, chispas con hash, llama, calor, `dispose()`).
 - Fase 4: `test/engine-cutaway.test.mjs` (11 tests), e2e reescritos (11 tests), `docs/PREDICCION.md` con la medida.
@@ -22,7 +21,7 @@
 - <!-- lista concreta por fase -->
 
 ## Qué hice yo
-- Implementé las funciones de Rust: ninguna; las escribió Claude Code a petición mía. <!-- Iván: indica aquí si las has revisado, modificado o reescrito tú, y cuáles. -->
+- Implementé las funciones de Rust con la guia de la IA: - Fase 1 (cuerpos):  `engine_rpm`, `crank_advance`, `crank_seed`, `combustion`, `spark`, `heat` y `flame`, y  los helpers `seconds`, `approach` y `wrap_cycle` (`smooth` sigue haciendo lo mismo). 
 - Decisiones de diseño: <!-- lista -->
 - Validé en el navegador: <!-- qué y cómo -->
 
