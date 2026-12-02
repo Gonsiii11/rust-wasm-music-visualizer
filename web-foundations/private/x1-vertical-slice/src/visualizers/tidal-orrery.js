@@ -30,6 +30,8 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   assembly.position.y = 0.3;
   assembly.rotation.z = 0.16;
   root.add(assembly);
+  // Platonic icosahedron: Designed geometry for the listening sculpture, not a claim that
+  // the audio is a vibrating Platonic solid. Correspondence stays in the Rust mappings.
   const core = addMesh(new THREE.IcosahedronGeometry(0.66, 1), luminous, assembly);
   const cageMaterial = new THREE.MeshStandardMaterial({ color: '#d7a363', wireframe: true, metalness: 0.45, roughness: 0.4 });
   const cage = addMesh(new THREE.IcosahedronGeometry(0.8, 0), cageMaterial, assembly);
@@ -98,6 +100,9 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   fill.position.set(-4, 2, -3);
   root.add(fill);
 
+  // Plinth rim carries tidal resonance: interference of authored motion vs track clocks.
+  rim.name = 'Tidal resonance rim';
+
   let disposed = false;
   return {
     update({ values, time, motionTime = time, reducedMotion }) {
@@ -106,28 +111,74 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       // Media time shapes the audio relationship; motionTime keeps the sculpture alive when paused.
       const phase = motionTime * 0.35;
       const audioPhase = time * 0.18;
+      // Designed tidal resonance: beat between track clock and authored clock — not sample sync,
+      // not AudioContext presentation. Pause freezes the track term; idle orbit still breathes.
+      const resonance = still ? 0 : Math.sin(audioPhase - phase * 0.51);
+      const tide = Math.abs(resonance); // 0..1 strength for motion + palette
+      // Palette anchors (CSS / materials): mint #8fe9b7, amber #e5b778, coral #ffb099, moon #b7c8ff.
+      // Resonance pulls brass→coral-red and mint→inverted purple/magenta (Designed, not physics).
+      const hueCoral = 0.035; // ~#ffb099 family
+      const huePurple = 0.78; // moon-lavender → violet
+      const hueMagenta = 0.92; // mint inverted toward magenta
       const opening = still ? 0.32 : values.aperture;
       hinges.forEach((hinge) => { hinge.rotation.z = -opening; });
       const idleBreath = still ? 1 : 1 + Math.sin(phase * 0.7) * 0.025;
       core.scale.setScalar((still ? 0.82 : values.coreScale) * idleBreath);
-      cage.scale.setScalar(still ? 1 : 0.96 + features.bass * 0.12);
-      assembly.rotation.y = still ? 0 : phase + Math.sin(audioPhase) * (features.mid || 0) * 0.55;
+      cage.scale.setScalar(still ? 1 : 0.96 + features.bass * 0.12 + tide * 0.08);
+      cage.rotation.y = still ? 0 : resonance * 0.55 * (0.35 + features.mid);
+      // Designed mid → assemblyTwist (radians) from Rust; display clock only samples it.
+      const twist = still ? 0 : (values.assemblyTwist ?? 0);
+      assembly.rotation.y = still ? 0 : phase + Math.sin(audioPhase) * twist;
       core.rotation.set(0.2, still ? 0 : Math.sin(audioPhase * 0.7) * features.bass, 0.1);
-      gimbals.rotation.y = still ? 0 : -phase * 0.42 + Math.sin(audioPhase * 0.4) * features.rms * 0.22;
-      marker.scale.setScalar(still ? 1 : 1 + (features.beatPulse || 0) * 1.8);
+      gimbals.rotation.y = still ? 0 : -phase * 0.42 + Math.sin(audioPhase * 0.4) * features.rms * 0.22 + resonance * 0.12;
+      marker.scale.setScalar(still ? 1 : 1 + (features.beatPulse || 0) * 1.8 + tide * 0.35);
       const pulse = features.beatPulse || 0;
-      brass.color.setHSL(0.04 + features.high * 0.1 - features.bass * 0.04, 0.88, 0.42 + features.bass * 0.22);
-      metal.color.setHSL(0.52 - (features.mid || 0) * 0.32, 0.42 + (features.mid || 0) * 0.48, 0.52 + features.mid * 0.2);
-      cageMaterial.color.setHSL(0.58 + features.high * 0.18, 0.7, 0.38 + features.high * 0.3);
-      luminous.color.setHSL(0.38 - (features.mid || 0) * 0.25 + pulse * 0.08, 0.9, 0.58 + pulse * 0.18);
-      luminous.emissive.setHSL(0.48 + features.high * 0.18 + pulse * 0.1, 0.95, 0.62);
-      moonOrbit.rotation.z = still ? 0 : phase * 0.8 + (features.bpm || 0) * 0.0008;
-      moon.material.color.setHSL(0.66 - features.high * 0.3 + pulse * 0.08, 0.9, 0.58 + features.mid * 0.2);
-      moon.material.emissiveIntensity = 0.35 + features.high * 0.9 + pulse * 1.1;
+      brass.color.setHSL(
+        hueCoral + features.high * 0.04 - features.bass * 0.02 + tide * 0.02,
+        0.82 + tide * 0.12,
+        0.40 + features.bass * 0.18 + tide * 0.12,
+      );
+      metal.color.setHSL(
+        0.52 - (features.mid || 0) * 0.28 + tide * (huePurple - 0.52),
+        0.40 + (features.mid || 0) * 0.4 + tide * 0.25,
+        0.50 + features.mid * 0.18 + tide * 0.08,
+      );
+      cageMaterial.color.setHSL(
+        huePurple + features.high * 0.08 - tide * 0.06,
+        0.65 + tide * 0.25,
+        0.36 + features.high * 0.25 + tide * 0.14,
+      );
+      luminous.color.setHSL(
+        0.38 - (features.mid || 0) * 0.2 + pulse * 0.05 + tide * (hueMagenta - 0.38),
+        0.85 + tide * 0.1,
+        0.55 + pulse * 0.15 + tide * 0.1,
+      );
+      luminous.emissive.setHSL(
+        hueMagenta * tide + (0.48 + features.high * 0.12) * (1 - tide) + pulse * 0.08,
+        0.9 + tide * 0.08,
+        0.55 + tide * 0.18 + pulse * 0.1,
+      );
+      moonOrbit.rotation.z = still ? 0 : phase * 0.8 + (features.bpm || 0) * 0.0008 + resonance * 0.25;
+      moon.material.color.setHSL(
+        huePurple - features.high * 0.2 + pulse * 0.06 + tide * 0.08,
+        0.85 + tide * 0.1,
+        0.55 + features.mid * 0.18 + tide * 0.12,
+      );
+      moon.material.emissiveIntensity = 0.35 + features.high * 0.9 + pulse * 1.1 + tide * 0.55;
       // Reduced motion keeps shape fixed; slowly smoothed lighting still explains audio.
-      luminous.emissiveIntensity = values.radiance;
-      edgeMaterial.opacity = 0.28 + features.high * 0.65;
-      edgeMaterial.color.setHSL(0.42 + features.high * 0.22 + pulse * 0.08, 0.95, 0.62 + pulse * 0.18);
+      luminous.emissiveIntensity = values.radiance + (still ? 0 : tide * 0.45);
+      edgeMaterial.opacity = 0.28 + features.high * 0.55 + tide * 0.35;
+      edgeMaterial.color.setHSL(
+        hueMagenta * 0.55 + huePurple * 0.45 + features.high * 0.1 + pulse * 0.05,
+        0.9 + tide * 0.08,
+        0.55 + pulse * 0.12 + tide * 0.2,
+      );
+      // Rim breathes with |resonance| × energy — two clocks made spatial, not DAC-locked.
+      const rimPulse = still ? 1 : 1 + tide * (0.12 + features.rms * 0.14);
+      rim.scale.set(rimPulse, rimPulse, rimPulse);
+      innerRing.rotation.z = still ? 0 : resonance * 1.1;
+      brass.emissive.setHSL(hueCoral, 0.75, 0.08 + tide * 0.28);
+      brass.emissiveIntensity = still ? 0 : tide * 0.85;
     },
     resize({ width, height, pixelRatio }) {
       // Layout belongs to the host camera. A student shader could update resolution here.

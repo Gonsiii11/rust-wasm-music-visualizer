@@ -17,7 +17,7 @@ test('module replays transforms, honors reduced motion and releases each shared 
     root.traverse((object) => result.push([...object.matrixWorld.elements]));
     return result;
   };
-  const update = (time, reducedMotion = false) => visualizer.update({ values: { aperture: 1, coreScale: 1.1, radiance: 0.9 }, time, reducedMotion });
+  const update = (time, reducedMotion = false) => visualizer.update({ values: { aperture: 1, coreScale: 1.1, radiance: 0.9, assemblyTwist: 0.4 }, time, reducedMotion });
   update(10);
   const first = transforms();
   update(90);
@@ -47,11 +47,27 @@ test('module keeps a quiet authored orbit while audio is paused', () => {
   const visualizer = createVisualizer({ scene, THREE, features, options: {} });
   const root = scene.children[0];
   const assembly = root.children.find((child) => child.type === 'Group' && child.position.y === 0.3);
-  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15 }, time: 0, motionTime: 0, reducedMotion: false });
+  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15, assemblyTwist: 0 }, time: 0, motionTime: 0, reducedMotion: false });
   const first = assembly.rotation.y;
-  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15 }, time: 0, motionTime: 8, reducedMotion: false });
+  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15, assemblyTwist: 0 }, time: 0, motionTime: 8, reducedMotion: false });
   assert.notEqual(assembly.rotation.y, first);
-  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15 }, time: 0, motionTime: 16, reducedMotion: true });
+  visualizer.update({ values: { aperture: 0.12, coreScale: 0.72, radiance: 0.15, assemblyTwist: 0 }, time: 0, motionTime: 16, reducedMotion: true });
   assert.equal(assembly.rotation.y, 0);
+  visualizer.dispose();
+});
+
+test('tidal resonance couples track time with authored motionTime on the rim', () => {
+  const scene = new THREE.Scene();
+  const features = { rms: 0.6, bass: 0, mid: 0.5, high: 0 };
+  const visualizer = createVisualizer({ scene, THREE, features, options: {} });
+  const rim = scene.getObjectByName('Tidal resonance rim');
+  assert.ok(rim);
+  const values = { aperture: 0.12, coreScale: 0.72, radiance: 0.15, assemblyTwist: 0 };
+  visualizer.update({ values, time: 0, motionTime: 0, reducedMotion: false });
+  const resting = rim.scale.x;
+  visualizer.update({ values, time: 4, motionTime: 1, reducedMotion: false });
+  assert.notEqual(rim.scale.x, resting);
+  visualizer.update({ values, time: 4, motionTime: 1, reducedMotion: true });
+  assert.equal(rim.scale.x, 1);
   visualizer.dispose();
 });
