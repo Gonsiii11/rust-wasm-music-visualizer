@@ -6,13 +6,13 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   const metal = new THREE.MeshStandardMaterial({ color: '#d3ddd4', metalness: 0.65, roughness: 0.32 });
   const dark = new THREE.MeshStandardMaterial({ color: '#243b36', metalness: 0.6, roughness: 0.4 });
   const brass = new THREE.MeshStandardMaterial({ color: '#d7a363', metalness: 0.6, roughness: 0.3 });
-  // Centre volume: palette amber/yellow (#e5b778), flat facets so the Platonic mesh stays readable.
+  // Centre volume: saturated graphite-yellow metal; flat facets keep the Platonic mesh readable.
   const luminous = new THREE.MeshStandardMaterial({
-    color: '#e5b778', emissive: '#b8893c', emissiveIntensity: 0.22,
-    metalness: 0.4, roughness: 0.42, flatShading: true,
+    color: '#6e5f28', emissive: '#2a2410', emissiveIntensity: 0.08,
+    metalness: 0.9, roughness: 0.24, flatShading: true,
   });
   const edgeMaterial = new THREE.LineBasicMaterial({ color: '#8fe9b7', transparent: true, opacity: 0.55 });
-  const coreEdgeMaterial = new THREE.LineBasicMaterial({ color: '#f3e0b5', transparent: true, opacity: 0.92 });
+  const coreEdgeMaterial = new THREE.LineBasicMaterial({ color: '#a8944a', transparent: true, opacity: 0.88 });
   const addMesh = (geometry, material, parent = root) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
@@ -130,9 +130,9 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       // not AudioContext presentation. Pause freezes the track term; idle orbit still breathes.
       const resonance = still ? 0 : Math.sin(audioPhase - phase * 0.51);
       const tide = Math.abs(resonance); // 0..1 strength for motion + palette
-      // Palette anchors: amber #e5b778 (core), mint #8fe9b7 (orbit), coral #ffb099, moon #b7c8ff.
-      // Resonance pulls brass→coral and accents→purple; core stays amber-family with light tide.
-      const hueAmber = 0.11;
+      // Palette anchors: graphite-yellow metal (core), mint #8fe9b7 (orbit), coral #ffb099, moon #b7c8ff.
+      // Resonance pulls brass→coral and accents→purple; core stays dark metallic yellow.
+      const hueAmber = 0.12;
       const hueCoral = 0.035;
       const huePurple = 0.78;
       const hueMagenta = 0.92;
@@ -165,16 +165,16 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
         0.36 + features.high * 0.25 + tide * 0.14,
       );
       luminous.color.setHSL(
-        hueAmber + features.high * 0.03 - features.bass * 0.02 + tide * 0.04,
-        0.72 + tide * 0.12,
-        0.52 + pulse * 0.1 + tide * 0.08,
+        hueAmber + features.high * 0.02 - features.bass * 0.015 + tide * 0.02,
+        0.62 + tide * 0.12,
+        0.26 + features.bass * 0.06 + pulse * 0.04 + tide * 0.05,
       );
       luminous.emissive.setHSL(
-        hueAmber + pulse * 0.04 + tide * 0.06,
-        0.78 + tide * 0.1,
-        0.38 + tide * 0.14 + pulse * 0.08,
+        hueAmber + pulse * 0.02 + tide * 0.03,
+        0.55 + tide * 0.08,
+        0.12 + tide * 0.06 + pulse * 0.04,
       );
-      coreEdgeMaterial.color.setHSL(hueAmber + 0.02, 0.55, 0.78 + tide * 0.08);
+      coreEdgeMaterial.color.setHSL(hueAmber + 0.01, 0.48 + tide * 0.1, 0.42 + tide * 0.08);
       orbitMarkerMaterial.color.setHSL(0.38 + pulse * 0.05, 0.85, 0.62 + tide * 0.1);
       orbitMarkerMaterial.emissive.setHSL(0.38, 0.9, 0.45 + pulse * 0.2);
       moonOrbit.rotation.z = still ? 0 : phase * 0.8 + (features.bpm || 0) * 0.0008 + resonance * 0.25;
@@ -185,7 +185,7 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       );
       moon.material.emissiveIntensity = 0.35 + features.high * 0.9 + pulse * 1.1 + tide * 0.55;
       // Reduced motion keeps shape fixed; slowly smoothed lighting still explains audio.
-      luminous.emissiveIntensity = values.radiance + (still ? 0 : tide * 0.45);
+      luminous.emissiveIntensity = 0.06 + values.radiance * 0.22 + (still ? 0 : tide * 0.12);
       edgeMaterial.opacity = 0.28 + features.high * 0.55 + tide * 0.35;
       edgeMaterial.color.setHSL(
         hueMagenta * 0.55 + huePurple * 0.45 + features.high * 0.1 + pulse * 0.05,
