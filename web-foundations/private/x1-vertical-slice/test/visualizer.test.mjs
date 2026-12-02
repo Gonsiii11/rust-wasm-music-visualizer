@@ -55,3 +55,20 @@ test('module keeps a quiet authored orbit while audio is paused', () => {
   assert.equal(assembly.rotation.y, 0);
   visualizer.dispose();
 });
+
+test('orbital wires clear the plinth and the amber core keeps visible facet edges', () => {
+  const scene = new THREE.Scene();
+  const features = { rms: 0, bass: 0, high: 0 };
+  const visualizer = createVisualizer({ scene, THREE, features, options: {} });
+  const root = scene.children[0];
+  const core = root.getObjectByName('Amber core');
+  assert.ok(core);
+  assert.ok(core.children.some((child) => child.isLineSegments));
+  assert.equal(core.material.flatShading, true);
+  const ringB = root.getObjectByName('Orbital wire B');
+  const gimbals = ringB.parent;
+  const orbitRadius = ringB.geometry.parameters.radius;
+  const lowestArc = gimbals.position.y - orbitRadius * ringB.scale.x;
+  assert.ok(lowestArc > -1.2, `lowest orbit arc ${lowestArc} must stay above plinth rim`);
+  visualizer.dispose();
+});

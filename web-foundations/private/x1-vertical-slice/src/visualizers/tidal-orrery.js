@@ -6,8 +6,13 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   const metal = new THREE.MeshStandardMaterial({ color: '#d3ddd4', metalness: 0.65, roughness: 0.32 });
   const dark = new THREE.MeshStandardMaterial({ color: '#243b36', metalness: 0.6, roughness: 0.4 });
   const brass = new THREE.MeshStandardMaterial({ color: '#d7a363', metalness: 0.6, roughness: 0.3 });
-  const luminous = new THREE.MeshStandardMaterial({ color: '#8fe9b7', emissive: '#8fe9b7', emissiveIntensity: 0.15, metalness: 0.3, roughness: 0.3 });
+  // Centre volume: palette amber/yellow (#e5b778), flat facets so the Platonic mesh stays readable.
+  const luminous = new THREE.MeshStandardMaterial({
+    color: '#e5b778', emissive: '#b8893c', emissiveIntensity: 0.22,
+    metalness: 0.4, roughness: 0.42, flatShading: true,
+  });
   const edgeMaterial = new THREE.LineBasicMaterial({ color: '#8fe9b7', transparent: true, opacity: 0.55 });
+  const coreEdgeMaterial = new THREE.LineBasicMaterial({ color: '#f3e0b5', transparent: true, opacity: 0.92 });
   const addMesh = (geometry, material, parent = root) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
@@ -30,7 +35,11 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   assembly.position.y = 0.3;
   assembly.rotation.z = 0.16;
   root.add(assembly);
-  const core = addMesh(new THREE.IcosahedronGeometry(0.66, 1), luminous, assembly);
+  // detail=0 keeps hard faces; EdgesGeometry draws the mesh so the volume reads as faceted amber.
+  const coreGeometry = new THREE.IcosahedronGeometry(0.66, 0);
+  const core = addMesh(coreGeometry, luminous, assembly);
+  core.name = 'Amber core';
+  core.add(new THREE.LineSegments(new THREE.EdgesGeometry(coreGeometry), coreEdgeMaterial));
   const cageMaterial = new THREE.MeshStandardMaterial({ color: '#d7a363', wireframe: true, metalness: 0.45, roughness: 0.4 });
   const cage = addMesh(new THREE.IcosahedronGeometry(0.8, 0), cageMaterial, assembly);
   const innerRing = addMesh(new THREE.TorusGeometry(0.98, 0.035, 8, 64), brass, assembly);
@@ -62,24 +71,30 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   }
 
   const gimbals = new THREE.Group();
-  // Lift the wire assembly so its lowest arc clears the plinth and floor.
-  gimbals.position.y = 0.78;
+  // Orbit radius + tilt chosen so the lowest wire/moon arc stays above the plinth rim (~-1.32).
+  const orbitRadius = 2.0;
+  gimbals.position.y = 1.35;
   root.add(gimbals);
-  const ringGeometry = new THREE.TorusGeometry(2.18, 0.023, 8, 128);
+  const ringGeometry = new THREE.TorusGeometry(orbitRadius, 0.023, 8, 128);
   const ringA = addMesh(ringGeometry, brass, gimbals);
-  ringA.rotation.set(0.65, 0.3, 0);
+  ringA.name = 'Orbital wire A';
+  ringA.rotation.set(0.4, 0.22, 0);
   const ringB = addMesh(ringGeometry, dark, gimbals);
   ringB.name = 'Orbital wire B';
-  ringB.rotation.set(-0.45, 1.05, 0.2);
-  ringB.scale.setScalar(1.08);
-  const marker = addMesh(new THREE.SphereGeometry(0.09, 16, 12), luminous, ringA);
-  marker.position.x = 2.18;
+  ringB.rotation.set(-0.3, 1.0, 0.12);
+  ringB.scale.setScalar(1.05);
+  // Mint marker keeps the green orbit accent; separate from the amber core material.
+  const orbitMarkerMaterial = new THREE.MeshStandardMaterial({
+    color: '#8fe9b7', emissive: '#8fe9b7', emissiveIntensity: 0.35, metalness: 0.25, roughness: 0.35,
+  });
+  const marker = addMesh(new THREE.SphereGeometry(0.09, 16, 12), orbitMarkerMaterial, ringA);
+  marker.position.x = orbitRadius;
   const moonOrbit = new THREE.Group();
   moonOrbit.name = 'Moon orbit';
   // The moon belongs to the previously empty wire, never to the free stage.
   ringB.add(moonOrbit);
   const moon = addMesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshStandardMaterial({ color: '#b7c8ff', emissive: '#344a88', emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.55 }), moonOrbit);
-  moon.position.set(2.18, 0, 0);
+  moon.position.set(orbitRadius, 0, 0);
 
   const floor = addMesh(new THREE.CircleGeometry(12, 96), new THREE.MeshStandardMaterial({ color: '#0e1918', roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
@@ -116,11 +131,15 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       gimbals.rotation.y = still ? 0 : -phase * 0.42 + Math.sin(audioPhase * 0.4) * features.rms * 0.22;
       marker.scale.setScalar(still ? 1 : 1 + (features.beatPulse || 0) * 1.8);
       const pulse = features.beatPulse || 0;
+      const hueAmber = 0.11;
       brass.color.setHSL(0.04 + features.high * 0.1 - features.bass * 0.04, 0.88, 0.42 + features.bass * 0.22);
       metal.color.setHSL(0.52 - (features.mid || 0) * 0.32, 0.42 + (features.mid || 0) * 0.48, 0.52 + features.mid * 0.2);
       cageMaterial.color.setHSL(0.58 + features.high * 0.18, 0.7, 0.38 + features.high * 0.3);
-      luminous.color.setHSL(0.38 - (features.mid || 0) * 0.25 + pulse * 0.08, 0.9, 0.58 + pulse * 0.18);
-      luminous.emissive.setHSL(0.48 + features.high * 0.18 + pulse * 0.1, 0.95, 0.62);
+      luminous.color.setHSL(hueAmber + features.high * 0.03 - features.bass * 0.02, 0.72, 0.52 + pulse * 0.1);
+      luminous.emissive.setHSL(hueAmber + pulse * 0.04, 0.78, 0.38 + pulse * 0.08);
+      coreEdgeMaterial.color.setHSL(hueAmber + 0.02, 0.55, 0.78);
+      orbitMarkerMaterial.color.setHSL(0.38 + pulse * 0.05, 0.85, 0.62);
+      orbitMarkerMaterial.emissive.setHSL(0.38, 0.9, 0.45 + pulse * 0.2);
       moonOrbit.rotation.z = still ? 0 : phase * 0.8 + (features.bpm || 0) * 0.0008;
       moon.material.color.setHSL(0.66 - features.high * 0.3 + pulse * 0.08, 0.9, 0.58 + features.mid * 0.2);
       moon.material.emissiveIntensity = 0.35 + features.high * 0.9 + pulse * 1.1;
