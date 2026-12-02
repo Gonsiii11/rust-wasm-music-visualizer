@@ -56,6 +56,23 @@ test('module keeps a quiet authored orbit while audio is paused', () => {
   visualizer.dispose();
 });
 
+test('orbital wires clear the plinth and the amber core keeps visible facet edges', () => {
+  const scene = new THREE.Scene();
+  const features = { rms: 0, bass: 0, high: 0 };
+  const visualizer = createVisualizer({ scene, THREE, features, options: {} });
+  const root = scene.children[0];
+  const core = root.getObjectByName('Amber core');
+  assert.ok(core);
+  assert.ok(core.children.some((child) => child.isLineSegments));
+  assert.equal(core.material.flatShading, true);
+  const ringB = root.getObjectByName('Orbital wire B');
+  const gimbals = ringB.parent;
+  const orbitRadius = ringB.geometry.parameters.radius;
+  const lowestArc = gimbals.position.y - orbitRadius * ringB.scale.x;
+  assert.ok(lowestArc > -1.2, `lowest orbit arc ${lowestArc} must stay above plinth rim`);
+  visualizer.dispose();
+});
+
 test('tidal resonance couples track time with authored motionTime on the rim', () => {
   const scene = new THREE.Scene();
   const features = { rms: 0.6, bass: 0, mid: 0.5, high: 0 };
