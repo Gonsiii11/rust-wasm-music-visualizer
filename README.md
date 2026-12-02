@@ -43,6 +43,7 @@ On Linux CI, use `npx playwright install --with-deps chromium`.
 ## Learn and extend
 
 - [Student guide and module contract](web-foundations/private/x1-vertical-slice/README.md)
+- [Update your visualizer (integrations since `8850af1`)](web-foundations/private/x1-vertical-slice/STUDENT-INTEGRATIONS.md)
 - [Build steps, evidence and lessons from Vibrasolids](docs/BUILD-NOTES.md)
 - The running application's **See how it works** page explains every Rust function.
 

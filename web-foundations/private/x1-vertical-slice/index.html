@@ -17,7 +17,7 @@
       <div class="instrument">
         <section class="stage" aria-label="Tidal Orrery sculpture">
           <canvas id="scene" tabindex="0" aria-label="3D kinetic sculpture. Drag to orbit, scroll to zoom, or use the view angle control." aria-describedby="mapping-note"></canvas>
-          <div class="stage-top"><span>Designed motion / computed sound</span><span id="fps-readout">Waiting for renderer</span></div>
+          <div class="stage-top"><span>Designed sculpture · Measured sound</span><span id="fps-readout">Waiting for renderer</span></div>
           <div class="stage-bottom"><span id="motion-note">Drag to orbit. Scroll to explore.</span><button id="stage-play" class="stage-play primary" type="button" disabled>Play</button><button id="view-reset" type="button">Center view</button></div>
           <p id="render-error" role="alert" hidden></p>
         </section>
@@ -48,12 +48,29 @@
           <p class="privacy">Audio stays on your device. Nothing is uploaded.</p>
         </section>
       </div>
-      <section class="readings" aria-label="Computed audio features">
-        <div><label for="rms-meter">Energy <span>opens the vanes</span></label><div><meter id="rms-meter" min="0" max="1" value="0"></meter><output id="rms-output" aria-live="off">0%</output></div></div>
-        <div><label for="bass-meter">Bass <span>opens + warms</span></label><div><meter id="bass-meter" min="0" max="1" value="0"></meter><output id="bass-output" aria-live="off">0%</output></div></div>
-        <div><label for="mid-meter">Mids <span>turn the assembly</span></label><div><meter id="mid-meter" min="0" max="1" value="0"></meter><output id="mid-output" aria-live="off">0%</output></div></div>
-        <div><label for="high-meter">Highs <span>light the edges</span></label><div><meter id="high-meter" min="0" max="1" value="0"></meter><output id="high-output" aria-live="off">0%</output></div></div>
-        <div class="bpm-readout"><span>Rhythm estimate</span><output id="bpm-output" aria-live="off">— BPM</output></div>
+      <section class="readings" aria-label="Measured audio features and Designed visual mappings">
+        <div><label for="rms-meter">Energy <span>Measured → Designed aperture</span></label><div><meter id="rms-meter" min="0" max="1" value="0"></meter><output id="rms-output" aria-live="off">0%</output></div></div>
+        <div><label for="bass-meter">Bass <span>Measured → Designed core scale</span></label><div><meter id="bass-meter" min="0" max="1" value="0"></meter><output id="bass-output" aria-live="off">0%</output></div></div>
+        <div><label for="mid-meter">Mids <span>Measured → Designed assembly twist</span></label><div><meter id="mid-meter" min="0" max="1" value="0"></meter><output id="mid-output" aria-live="off">0%</output></div></div>
+        <div><label for="high-meter">Highs <span>Measured → Designed radiance</span></label><div><meter id="high-meter" min="0" max="1" value="0"></meter><output id="high-output" aria-live="off">0%</output></div></div>
+        <div class="bpm-readout"><span>Rhythm estimate (Computed)</span><output id="bpm-output" aria-live="off">— BPM</output></div>
+        <p class="clock-readout" id="clock-readout" aria-live="off">Clocks: AudioContext starts on Play</p>
+      </section>
+      <section class="correspondence" aria-labelledby="correspondence-heading">
+        <h2 id="correspondence-heading">Declared correspondence</h2>
+        <p>Every visual change names its source. Labels follow studio instrument practice: Measured / Computed inputs, Designed mappings — not acoustic simulation.</p>
+        <table>
+          <thead><tr><th>Source</th><th>Kind</th><th>Rust map</th><th>Scene effect</th></tr></thead>
+          <tbody>
+            <tr><td>RMS energy</td><td>Measured</td><td><code>aperture</code></td><td>Vane hinge opening</td></tr>
+            <tr><td>Bass band</td><td>Measured</td><td><code>core_scale</code></td><td>Icosahedron core size</td></tr>
+            <tr><td>Mid band</td><td>Measured</td><td><code>assembly_twist</code></td><td>Assembly yaw amplitude</td></tr>
+            <tr><td>High band</td><td>Measured</td><td><code>radiance</code></td><td>Emissive intensity</td></tr>
+            <tr><td>Onset pulse / BPM</td><td>Computed</td><td>—</td><td>Marker / moon accents (host)</td></tr>
+            <tr><td>Track time × authored <code>motionTime</code></td><td>Designed resonance</td><td>—</td><td>Rim / cage / ring motion + coral-red / purple–magenta palette pull (not sample sync)</td></tr>
+            <tr><td>Icosahedron core</td><td>Designed</td><td>—</td><td>Faceted graphite-yellow metal with visible edge mesh</td></tr>
+          </tbody>
+        </table>
       </section>
       <section id="help" class="help" hidden aria-labelledby="help-heading">
         <h2 id="help-heading" tabindex="-1">Play, listen, look.</h2>
@@ -61,7 +78,7 @@
         <dl class="shortcuts"><div><dt><kbd>Space</kbd></dt><dd>Play / pause</dd></div><div><dt><kbd>L</kbd></dt><dd>Loop</dd></div><div><dt><kbd>M</kbd></dt><dd>Mute</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Seek 5 seconds</dd></div><div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Gain ±5%</dd></div><div><dt><kbd>R</kbd></dt><dd>Reset</dd></div><div><dt><kbd>?</kbd></dt><dd>Show / hide help</dd></div></dl>
         <p>Focused form controls keep their native keys. Space activates a focused button. Reduced motion fixes the sculpture and camera while retaining slow lighting feedback. You can still move the camera deliberately.</p>
       </section>
-      <footer><p id="mapping-note">An artistic mapping, not an acoustic simulation. <a href="./architecture.html">See how it works</a></p><p>Rubén Vega Balbás / UDIT · Track rights cleared for this demo</p></footer>
+      <footer><p id="mapping-note">Declared correspondence only — not an acoustic or orbital simulation. Graphics never own the audio clock. <a href="./architecture.html">See how it works</a></p><p>Rubén Vega Balbás / UDIT · Track rights cleared for this demo</p></footer>
     </main>
     <script type="module" src="./src/main.js"></script>
   </body>

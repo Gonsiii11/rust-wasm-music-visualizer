@@ -1,6 +1,9 @@
+import { audioClockSnapshot } from './clocks.js';
 import { clamp, extractFeatures, silence } from './features.js';
 
 // One owner, one HTMLAudioElement, one graph. Replacing a file changes only src.
+// Design: schedule / automate on AudioContext.currentTime; never treat setTimeout
+// or rAF as the audio clock (Vibrasolids / First Light + Web Audio monographs).
 export class AudioTransport {
   constructor({ fixtureUrl, onChange = () => {}, onDiscontinuity = () => {} }) {
     this.audio = new Audio();
@@ -119,10 +122,21 @@ export class AudioTransport {
   setMuted(value) { this.muted = Boolean(value); this.applyGain(); }
   applyGain() {
     if (this.volume) {
-      // A short ramp avoids clicks when dragging gain or toggling mute.
+      // AudioParam automation on the audio clock — not instant .value assignment —
+      // so mute/gain changes do not click (Reiss: automation is a function of currentTime).
       this.volume.gain.setTargetAtTime(this.muted ? 0 : this.gain, this.context.currentTime, 0.02);
     }
     this.notify();
+  }
+
+  /** Labelled clocks for diagnostics / L4 — never conflate track, context, and display. */
+  clocks(displayNowMs = performance.now(), displayDeltaSeconds = 0) {
+    return audioClockSnapshot({
+      context: this.context,
+      trackSeconds: this.audio.currentTime,
+      displayNowMs,
+      displayDeltaSeconds,
+    });
   }
   seek(seconds) {
     if (!this.duration) return;
@@ -144,6 +158,8 @@ export class AudioTransport {
     this.onDiscontinuity();
   }
   features() {
+    // Analyser snapshots are display-timed (called from rAF). Useful Measured
+    // features for sculpture — not sample-accurate sync with the DAC.
     if (!this.analyser || !this.playing || this.audio.seeking || this.muted || this.gain === 0 || this.context.state !== 'running') return silence();
     this.analyser.getFloatTimeDomainData(this.waveform);
     this.analyser.getFloatFrequencyData(this.spectrum);

@@ -3,15 +3,15 @@ import { readFile } from 'node:fs/promises';
 
 const bytes = await readFile(new URL('../public/wasm/visualizer_kernel.wasm', import.meta.url));
 const { instance } = await WebAssembly.instantiate(bytes);
-const { smooth, aperture, core_scale, radiance } = instance.exports;
-for (const fn of [smooth, aperture, core_scale, radiance]) assert.equal(typeof fn, 'function');
+const { smooth, aperture, core_scale, radiance, assembly_twist } = instance.exports;
+for (const fn of [smooth, aperture, core_scale, radiance, assembly_twist]) assert.equal(typeof fn, 'function');
 const hostile = [-Infinity, -100, 0, 0.5, 1, 100, Infinity, NaN];
 for (const input of hostile) {
   for (const previous of hostile) {
     const value = smooth(previous, input, 1 / 60, 0.22);
     assert.ok(Number.isFinite(value) && value >= 0 && value <= 1);
   }
-  for (const [fn, min, max] of [[aperture, 0.12, 1.22], [core_scale, 0.72, 1.3], [radiance, 0.15, 1.25]]) {
+  for (const [fn, min, max] of [[aperture, 0.12, 1.22], [core_scale, 0.72, 1.3], [radiance, 0.15, 1.25], [assembly_twist, 0, 0.55]]) {
     const value = fn(input);
     assert.ok(Number.isFinite(value) && value >= min - 1e-6 && value <= max + 1e-6);
   }

@@ -18,8 +18,10 @@ let contextLost = false;
 let smoothed = silence();
 const features = silence();
 const rhythm = new BeatTracker();
-let values = { aperture: 0.12, coreScale: 0.72, radiance: 0.15 };
+let values = { aperture: 0.12, coreScale: 0.72, radiance: 0.15, assemblyTwist: 0 };
 let lastFrame = performance.now();
+/** Last display delta (seconds) — feeds clockSnapshot and Rust smooth. */
+let lastDisplayDelta = 0;
 let motionTime = 0;
 let frameCount = 0, fpsStart = lastFrame, lastReadout = 0, fps = 0, frameId;
 let cameraAngle = 24 * Math.PI / 180;
@@ -203,7 +205,7 @@ async function loadKernel() {
     // ArrayBuffer also works on simple static hosts with an incorrect Wasm MIME type.
     const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
     if (disposed) return;
-    for (const name of ['smooth', 'aperture', 'core_scale', 'radiance']) {
+    for (const name of ['smooth', 'aperture', 'core_scale', 'radiance', 'assembly_twist']) {
       if (typeof instance.exports[name] !== 'function') throw Error(`Missing kernel export: ${name}`);
     }
     kernel = instance.exports;
@@ -216,8 +218,10 @@ async function loadKernel() {
 function animate(now) {
   if (disposed) return;
   frameId = requestAnimationFrame(animate);
+  // rAF owns drawing cadence only — never schedule sound from this clock.
   const delta = clamp((now - lastFrame) / 1000, 0, 0.1);
   lastFrame = now;
+  lastDisplayDelta = delta;
   motionTime += delta;
   if (document.hidden || contextLost) return;
   const time = transport.audio.currentTime || 0;
@@ -228,7 +232,12 @@ function animate(now) {
     for (const name of ['rms', 'bass', 'mid', 'high']) smoothed[name] = kernel.smooth(smoothed[name], features[name], delta, tau);
     // The module receives only smoothed normalized features and bounded visual values.
     Object.assign(features, smoothed);
-    values = { aperture: kernel.aperture(features.rms), coreScale: kernel.core_scale(features.bass), radiance: kernel.radiance(features.high) };
+    values = {
+      aperture: kernel.aperture(features.rms),
+      coreScale: kernel.core_scale(features.bass),
+      radiance: kernel.radiance(features.high),
+      assemblyTwist: kernel.assembly_twist(features.mid),
+    };
   }
   visualizer?.update({ values, time, motionTime, delta, reducedMotion: $('motion').checked });
   if ($('drift').checked && !$('motion').checked) {
@@ -248,6 +257,15 @@ function animate(now) {
       $(`${name}-output`).textContent = `${Math.round(features[name] * 100)}%`;
     }
     $('bpm-output').textContent = features.bpm ? `${features.bpm} BPM` : '— BPM';
+    const clocks = transport.clocks(now, delta);
+    const clockEl = $('clock-readout');
+    if (clockEl) {
+      if (!clocks.ready) {
+        clockEl.textContent = 'Clocks: AudioContext starts on Play';
+      } else {
+        clockEl.textContent = `Clocks · track ${clocks.trackTimeSeconds.toFixed(2)}s · context ${clocks.contextTimeSeconds.toFixed(2)}s · present ${clocks.presentationContextSeconds.toFixed(2)}s (${clocks.presentationMode}) · Δ ${clocks.displayDeltaSeconds.toFixed(3)}s`;
+      }
+    }
     lastReadout = now;
   }
 }
@@ -274,6 +292,7 @@ if (new URLSearchParams(location.search).has('test')) {
     reducedMotion: $('motion').checked, camera: camera.position.toArray(),
     drawCalls: renderer?.info.render.calls, geometries: renderer?.info.memory.geometries, fps,
     contextState: transport.context?.state, graphGain: transport.volume?.gain.value,
+    clocks: transport.clocks(performance.now(), lastDisplayDelta),
   });
 }
 resize();

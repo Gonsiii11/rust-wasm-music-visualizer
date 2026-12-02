@@ -71,6 +71,14 @@ meter::-moz-meter-bar { background: var(--mint); }
 .readings output { min-width: 4ch; text-align: right; }
 .bpm-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--muted); }
 .bpm-readout output { color: var(--mint); font-size: 1.05rem; }
+.clock-readout { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.correspondence { padding: 22px 20px; border-bottom: 1px solid var(--line); max-width: 1000px; }
+.correspondence h2 { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px; }
+.correspondence p { color: var(--muted); max-width: 75ch; margin: 0 0 14px; font-size: 0.92rem; }
+.correspondence table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.correspondence th, .correspondence td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.correspondence th { color: var(--muted); font-weight: 500; }
+.correspondence code { color: var(--mint); }
 .help { padding: 32px 20px; max-width: 1000px; }
 .help p { max-width: 75ch; margin-top: 16px; color: var(--muted); }
 .shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 24px 0; }
