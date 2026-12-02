@@ -20,11 +20,24 @@
 <tr><td><code>smooth(previous, input, delta_seconds, tau_seconds)</code></td><td>Move toward the new value gently. Tau is the time to cover about 63% of the remaining distance. Using seconds makes the response comparable at different refresh rates. A frame gap is capped at 0.1 seconds.</td></tr>
 <tr><td><code>aperture(rms)</code></td><td>Turn energy into a hinge angle between 0.12 and 1.22 radians.</td></tr>
 <tr><td><code>core_scale(bass)</code></td><td>Turn bass into a scale multiplier between 0.72 and 1.30.</td></tr>
-<tr><td><code>radiance(high)</code></td><td>Turn high-frequency energy into emissive intensity between 0.15 and 1.25.</td></tr>
+<tr><td><code>radiance(high)</code></td><td>Turn high-frequency energy into emissive intensity between 0.15 and 1.25 (Designed).</td></tr>
+<tr><td><code>assembly_twist(mid)</code></td><td>Turn mid-band energy into assembly yaw amplitude between 0 and 0.55 radians (Designed).</td></tr>
 </tbody></table>
+<p>Every mapping is a <strong>declared correspondence</strong>: Measured/Computed features enter Rust; Designed ranges leave. The Platonic icosahedron in the scene is Designed sculpture grammar, not a claim that the recording is a vibrating solid.</p>
 <p>There is no hidden global state. Reset means setting the previous values to zero. Native Rust tests and a real Wasm test exercise the same API.</p>
 <h2>Time, silence and motion</h2>
 <p>Audio time explains the music relationship; a separate authored motion clock keeps the sculpture gently orbiting when playback is paused. Identical motion time and feature values give identical geometry. Live analyser samples can differ across browser schedules, so this is not sample-accurate synchronization. Reduced motion fixes spatial animation and retains slowly smoothed lighting.</p>
+<h2>Web Audio design decisions (teaching path)</h2>
+<p>These decisions come from the author's Vibrasolids / First Light control-clock practice and the studio Web Audio reading path. This demo is a listening sculpture, not a sequencer or AudioWorklet synth — the same boundaries still apply.</p>
+<table><thead><tr><th>Decision</th><th>In this instrument</th></tr></thead><tbody>
+<tr><td>One graph, one <code>AudioContext</code></td><td><code>AudioTransport</code> owns the element → gain → analyser → destination chain. No second context for meters or UI.</td></tr>
+<tr><td>Audio clock ≠ JS timers ≠ rAF</td><td>Gain uses <code>AudioParam.setTargetAtTime(..., context.currentTime, …)</code>. Drawing uses <code>requestAnimationFrame</code> only for cadence. Never schedule sound with <code>setTimeout</code>.</td></tr>
+<tr><td>Four labelled times</td><td><strong>Track</strong> (<code>HTMLMediaElement.currentTime</code>, seekable) · <strong>Context</strong> (<code>AudioContext.currentTime</code>, automation) · <strong>Display Δ</strong> (capped rAF seconds for Rust <code>smooth</code>) · <strong>Authored <code>motionTime</code></strong> (idle orbit). Optional presentation estimate via <code>getOutputTimestamp</code>, else a labelled latency fallback — see <code>src/clocks.js</code>.</td></tr>
+<tr><td>Analyser @ display rate</td><td>Features are read once per animation frame. That is Measured energy for sculpture, not sample-locked AV sync.</td></tr>
+<tr><td>Graphics never own the audio clock</td><td>Three.js samples mapped state; dropped frames skip draws; they do not invent a second sound timeline.</td></tr>
+<tr><td>Tidal resonance (Designed)</td><td>Cage yaw, inner-ring twist and plinth-rim breath use <code>sin(trackPhase − motionPhase)</code> — interference of track time and authored <code>motionTime</code>. Colour pulls toward coral-red (<code>#ffb099</code> family) and purple/magenta (moon lavender + inverted mint). Pause freezes the track term. Teaching visualization of two clocks — not DAC lock or <code>getOutputTimestamp</code>.</td></tr>
+</tbody></table>
+<p>Open the live instrument with <code>?test=1</code> and inspect <code>orreryTest().clocks</code> for the labelled snapshot. The readings strip shows the same clocks while you play.</p>
 <h2>Your student visualizer</h2>
 <p>The implemented module exports <code>createVisualizer({ scene, THREE, features, options })</code>. It creates one owned group and returns <code>update({ values, time, motionTime, delta, reducedMotion })</code>, <code>resize({ width, height, pixelRatio })</code> and <code>dispose()</code>.</p>
 <table><thead><tr><th>Feature</th><th>Meaning</th><th>Suggested visual use</th></tr></thead><tbody>
