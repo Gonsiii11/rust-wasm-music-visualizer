@@ -1,6 +1,11 @@
 //! Designed visual mappings, not a simulation of acoustic or orbital physics.
 //! All state is explicit: the caller supplies the previous smoothed value.
 //! No browser APIs, allocation, dependencies, or mutable global variables.
+//!
+//! Label discipline (studio instrument practice):
+//! - Measured / Computed: analyser features arriving from the host (RMS, bands).
+//! - Designed: these bounded visual ranges — artistic correspondence, not physics.
+//! - The graphics loop never owns the audio clock; it only consumes mapped values.
 
 /// Keep a number in 0..=1. Treat NaN and infinity as silence instead of poisoning a scene.
 fn unit(value: f32) -> f32 {
@@ -49,6 +54,13 @@ pub extern "C" fn radiance(high: f32) -> f32 {
     0.15 + unit(high) * 1.1
 }
 
+/// Mid-band energy sets assembly twist amplitude from 0.0 to 0.55 radians (Designed).
+/// Declared correspondence: Measured mid → Designed yaw contribution in the scene.
+#[unsafe(no_mangle)]
+pub extern "C" fn assembly_twist(mid: f32) -> f32 {
+    unit(mid) * 0.55
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +81,7 @@ mod tests {
             assert!((0.12..=1.22).contains(&aperture(input)));
             assert!((0.72..=1.3).contains(&core_scale(input)));
             assert!((0.15..=1.25).contains(&radiance(input)));
+            assert!((0.0..=0.55).contains(&assembly_twist(input)));
             for previous in inputs {
                 for delta in inputs {
                     for tau in inputs {
