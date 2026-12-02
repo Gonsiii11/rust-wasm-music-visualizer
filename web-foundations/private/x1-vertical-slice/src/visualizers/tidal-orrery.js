@@ -6,13 +6,13 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
   const metal = new THREE.MeshStandardMaterial({ color: '#d3ddd4', metalness: 0.65, roughness: 0.32 });
   const dark = new THREE.MeshStandardMaterial({ color: '#243b36', metalness: 0.6, roughness: 0.4 });
   const brass = new THREE.MeshStandardMaterial({ color: '#d7a363', metalness: 0.6, roughness: 0.3 });
-  // Centre volume: palette amber/yellow (#e5b778), flat facets so the Platonic mesh stays readable.
+  // Centre volume: saturated graphite-yellow metal; flat facets keep the Platonic mesh readable.
   const luminous = new THREE.MeshStandardMaterial({
-    color: '#e5b778', emissive: '#b8893c', emissiveIntensity: 0.22,
-    metalness: 0.4, roughness: 0.42, flatShading: true,
+    color: '#6e5f28', emissive: '#2a2410', emissiveIntensity: 0.08,
+    metalness: 0.9, roughness: 0.24, flatShading: true,
   });
   const edgeMaterial = new THREE.LineBasicMaterial({ color: '#8fe9b7', transparent: true, opacity: 0.55 });
-  const coreEdgeMaterial = new THREE.LineBasicMaterial({ color: '#f3e0b5', transparent: true, opacity: 0.92 });
+  const coreEdgeMaterial = new THREE.LineBasicMaterial({ color: '#a8944a', transparent: true, opacity: 0.88 });
   const addMesh = (geometry, material, parent = root) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
@@ -131,20 +131,20 @@ export function createVisualizer({ scene, THREE, features, options = {} }) {
       gimbals.rotation.y = still ? 0 : -phase * 0.42 + Math.sin(audioPhase * 0.4) * features.rms * 0.22;
       marker.scale.setScalar(still ? 1 : 1 + (features.beatPulse || 0) * 1.8);
       const pulse = features.beatPulse || 0;
-      const hueAmber = 0.11;
+      const hueAmber = 0.12;
       brass.color.setHSL(0.04 + features.high * 0.1 - features.bass * 0.04, 0.88, 0.42 + features.bass * 0.22);
       metal.color.setHSL(0.52 - (features.mid || 0) * 0.32, 0.42 + (features.mid || 0) * 0.48, 0.52 + features.mid * 0.2);
       cageMaterial.color.setHSL(0.58 + features.high * 0.18, 0.7, 0.38 + features.high * 0.3);
-      luminous.color.setHSL(hueAmber + features.high * 0.03 - features.bass * 0.02, 0.72, 0.52 + pulse * 0.1);
-      luminous.emissive.setHSL(hueAmber + pulse * 0.04, 0.78, 0.38 + pulse * 0.08);
-      coreEdgeMaterial.color.setHSL(hueAmber + 0.02, 0.55, 0.78);
+      luminous.color.setHSL(hueAmber + features.high * 0.02 - features.bass * 0.015, 0.62, 0.26 + features.bass * 0.06 + pulse * 0.04);
+      luminous.emissive.setHSL(hueAmber + pulse * 0.02, 0.55, 0.12 + pulse * 0.04);
+      coreEdgeMaterial.color.setHSL(hueAmber + 0.01, 0.48, 0.42);
       orbitMarkerMaterial.color.setHSL(0.38 + pulse * 0.05, 0.85, 0.62);
       orbitMarkerMaterial.emissive.setHSL(0.38, 0.9, 0.45 + pulse * 0.2);
       moonOrbit.rotation.z = still ? 0 : phase * 0.8 + (features.bpm || 0) * 0.0008;
       moon.material.color.setHSL(0.66 - features.high * 0.3 + pulse * 0.08, 0.9, 0.58 + features.mid * 0.2);
       moon.material.emissiveIntensity = 0.35 + features.high * 0.9 + pulse * 1.1;
       // Reduced motion keeps shape fixed; slowly smoothed lighting still explains audio.
-      luminous.emissiveIntensity = values.radiance;
+      luminous.emissiveIntensity = 0.06 + values.radiance * 0.22;
       edgeMaterial.opacity = 0.28 + features.high * 0.65;
       edgeMaterial.color.setHSL(0.42 + features.high * 0.22 + pulse * 0.08, 0.95, 0.62 + pulse * 0.18);
     },
