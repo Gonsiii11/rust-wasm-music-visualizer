@@ -25,7 +25,7 @@
 - Validé en el navegador: validé que se veia bien todo tanto en Safari como en Chrome.
 
 ## Qué revisé o rechacé de la IA
-- <!-- ejemplos concretos -->
+- Revisé que cumpliera el proyecto con el plan previsto y que cumpla con los requisitos de la entrega. 
 
 ## Verificación
 - Todo el código generado se ha ejecutado con `npm test` y revisado línea a línea.
