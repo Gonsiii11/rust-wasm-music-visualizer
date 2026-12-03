@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Motor en corte: un motor de cuatro cilindros en línea que tu música hace funcionar. Rust, WebAssembly y Three.js en UDIT." />
+    <link rel="icon" href="data:," />
+    <title>Motor en corte — la música hace girar el motor</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="masthead">
+        <div><h1>Motor en corte</h1><p>Un cuatro cilindros abierto en sección. Tu música lo hace funcionar.</p></div>
+        <button id="help-toggle" type="button" aria-expanded="false" aria-controls="help">Cómo funciona <kbd>?</kbd></button>
+      </header>
+      <noscript><p>Este instrumento necesita JavaScript y WebGL2. Activa JavaScript para cargar los controles de audio.</p></noscript>
+      <div class="instrument">
+        <section class="stage" aria-label="Motor en corte">
+          <canvas id="scene" tabindex="0" aria-label="Motor 3D de cuatro cilindros abierto por un plano de corte. Arrastra para orbitar, usa la rueda para acercar o el control de ángulo de vista." aria-describedby="mapping-note"></canvas>
+          <div class="stage-top"><span>Mapeo Designed / sonido Computed</span><span id="fps-readout">Esperando al renderizador</span></div>
+          <div class="tach" aria-hidden="true">
+            <div class="tach-dial"><span class="tach-red"></span><span id="tach-needle" class="tach-needle"></span><span class="tach-hub"></span></div>
+            <div class="shift-lights"><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+          <div class="stage-bottom"><span id="motion-note">Arrastra para orbitar. Rueda para acercar.</span><button id="stage-play" class="stage-play primary" type="button" disabled>Reproducir</button><button id="view-reset" type="button">Centrar vista</button></div>
+          <p id="render-error" role="alert" hidden></p>
+        </section>
+        <section class="controls" aria-labelledby="controls-heading">
+          <h2 id="controls-heading">Dale algo que escuchar</h2>
+          <label class="file-label" for="file">Elegir audio local<input id="file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.opus" /></label>
+          <div class="track-row"><p id="track-name">Tono de prueba de estudio</p><div class="track-actions"><button id="fixture" type="button">Tono de prueba</button><button id="thais" type="button">Thais Theme</button></div></div>
+          <p class="credit">“Thais Theme · Owls” · © 2024 Rubén Vega Balbás &amp; Thais Vega Egido</p>
+          <p class="status" id="status" role="status">Cargando Rust/Wasm…</p>
+          <p class="status model-status" id="model-status" role="status">Cargando modelo del motor…</p>
+          <div class="transport-row">
+            <button class="primary" id="play" type="button" disabled>Reproducir</button>
+            <button id="mute" type="button" aria-pressed="false">Silenciar</button>
+            <button id="reset" type="button">Reiniciar</button>
+          </div>
+          <label for="seek">Posición <output id="seek-output" aria-live="off" for="seek">0:00 / 0:00</output></label>
+          <input id="seek" type="range" min="0" max="1" step="0.1" value="0" disabled />
+          <div class="toggle-row"><label for="loop">Repetir pista</label><input id="loop" type="checkbox" /></div>
+          <label for="gain">Ganancia <output id="gain-output" for="gain">70%</output></label>
+          <input id="gain" type="range" min="0" max="1" step="0.05" value="0.7" />
+          <fieldset class="engine-controls">
+            <legend>Motor</legend>
+            <label for="cut">Profundidad del corte <output id="cut-output" for="cut">70%</output></label>
+            <input id="cut" type="range" min="0" max="100" step="10" value="70" aria-describedby="cut-hint" />
+            <p id="cut-hint" class="hint">0 % cerrado, 100 % abierto por el centro de los cilindros. Atajo <kbd>C</kbd> / <kbd>Mayús</kbd>+<kbd>C</kbd>.</p>
+            <label for="character">Carácter del motor <output id="character-output" for="character">Deportivo</output></label>
+            <select id="character" aria-describedby="character-hint">
+              <option value="0">Tranquilo</option>
+              <option value="1" selected>Deportivo</option>
+              <option value="2">Carreras</option>
+            </select>
+            <p id="character-hint" class="hint">Cambia en Rust lo rápido que suben las vueltas y cuánta energía necesita la llama.</p>
+            <div class="toggle-row"><label for="sync">Sincronía con onsets detectados</label><input id="sync" type="checkbox" checked aria-describedby="sync-hint" /></div>
+            <p id="sync-hint" class="hint">En cada ataque de graves detectado, Rust lleva el cigüeñal al punto muerto superior más cercano y ese cilindro explota con el golpe.</p>
+          </fieldset>
+          <label for="smoothing">Tiempo de respuesta <output id="smoothing-output" for="smoothing">0.22 s</output></label>
+          <input id="smoothing" type="range" min="0.08" max="0.8" step="0.02" value="0.22" />
+          <div class="toggle-row"><label for="motion">Reducir movimiento</label><input id="motion" type="checkbox" /></div>
+          <details class="view-controls"><summary>Controles de cámara</summary>
+            <label for="angle">Ángulo de vista <output id="angle-output" for="angle">24°</output></label>
+            <input id="angle" type="range" min="-180" max="180" step="1" value="24" />
+            <div class="toggle-row"><label for="drift">Deriva lenta de cámara</label><input id="drift" type="checkbox" checked /></div>
+          </details>
+          <p class="privacy">El audio se queda en tu dispositivo. No se sube nada.</p>
+        </section>
+      </div>
+      <section class="readings" aria-label="Nivel relativo de cada banda y estado del motor">
+        <div><label for="rms-meter">Energía total <span>revoluciones y calor</span></label><div><meter id="rms-meter" min="0" max="1" value="0"></meter><output id="rms-output" aria-live="off">0%</output></div></div>
+        <div><label for="bass-meter">Energía graves <span>explosiones</span></label><div><meter id="bass-meter" min="0" max="1" value="0"></meter><output id="bass-output" aria-live="off">0%</output></div></div>
+        <div><label for="mid-meter">Energía medios <span>color del contraluz</span></label><div><meter id="mid-meter" min="0" max="1" value="0"></meter><output id="mid-output" aria-live="off">0%</output></div></div>
+        <div><label for="high-meter">Energía agudos <span>chispas</span></label><div><meter id="high-meter" min="0" max="1" value="0"></meter><output id="high-output" aria-live="off">0%</output></div></div>
+        <div class="rpm-readout"><span>Cuentavueltas</span><output id="rpm-output" aria-live="off">900 rpm</output></div>
+        <div class="rpm-readout"><span>Onsets detectados <span id="onset-pulse" class="onset-pulse" aria-hidden="true"></span></span><output id="onset-output" aria-live="off">0</output></div>
+      </section>
+      <section id="help" class="help" hidden aria-labelledby="help-heading">
+        <h2 id="help-heading" tabindex="-1">Escucha, mira, abre el motor.</h2>
+        <p>Elige un archivo de audio y pulsa Reproducir. La energía total sube las revoluciones y calienta el colector de escape; la energía de graves alimenta la explosión del cilindro que está en su carrera de explosión (orden 1‑3‑4‑2); los agudos hacen saltar chispas en las bujías; los medios tiñen el contraluz. Cuando graves y energía son muy altos, el escape petardea.</p>
+        <p>El cigüeñal avanza con el tiempo del audio: en pausa se congela, y al saltar o reiniciar arranca siempre desde el mismo ángulo. Las barras son lecturas de <strong>energía</strong>. Aparte, una regla explícita detecta <strong>onsets</strong> (ataques) en los graves: subida rápida sobre la media reciente. Con la sincronía activada, cada onset ancla el cigüeñal al punto muerto superior más cercano. No es un seguidor de compás: no sabe dónde empieza cada compás ni predice el siguiente golpe.</p>
+        <dl class="shortcuts"><div><dt><kbd>Espacio</kbd></dt><dd>Reproducir / pausa</dd></div><div><dt><kbd>L</kbd></dt><dd>Repetir</dd></div><div><dt><kbd>M</kbd></dt><dd>Silenciar</dd></div><div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Saltar 5 segundos</dd></div><div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Ganancia ±5 %</dd></div><div><dt><kbd>C</kbd> / <kbd>Mayús</kbd>+<kbd>C</kbd></dt><dd>Abrir / cerrar el corte 10 %</dd></div><div><dt><kbd>R</kbd></dt><dd>Reiniciar</dd></div><div><dt><kbd>?</kbd></dt><dd>Mostrar / ocultar ayuda</dd></div></dl>
+        <p>Reiniciar pausa y rebobina la pista, restaura los controles (corte al 70 %, carácter Deportivo, sincronía activada) y centra la cámara. Los controles de formulario enfocados conservan sus teclas nativas. Reducir movimiento deja el motor en una pose de referencia y mantiene la respuesta de la luz.</p>
+      </section>
+      <footer><p id="mapping-note">Un mapeo artístico, no una simulación termodinámica. <a href="./architecture.html">Ver cómo funciona por dentro</a></p><p>Modelo del motor: david.gnzlv (CC BY 4.0) · Plantilla X1: Rubén Vega Balbás / UDIT</p></footer>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

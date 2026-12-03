@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Del sonido al motor — Motor en corte</title><link rel="icon" href="data:,"><style>
+:root{color-scheme:dark;background:#0b0d0f;color:#f1efe9;font:17px/1.65 system-ui,sans-serif}*{box-sizing:border-box}body{max-width:78ch;margin:auto;padding:32px 24px 64px}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1;font-weight:500}h2{margin-top:2em;font-size:1.3rem}a{color:#ffb35c;text-underline-offset:4px}code{color:#8fd3ff;font-size:.9em;overflow-wrap:anywhere}li{margin:.6em 0}:focus-visible{outline:3px solid #8fd3ff;outline-offset:4px}.table{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:12px 6px;text-align:left;vertical-align:top;border-bottom:1px solid #3a3f44}p{color:#cfcbc2}pre{overflow-x:auto;background:#14171a;padding:16px;border-radius:6px}footer{margin-top:3em;font-size:.85rem}
+</style></head><body>
+<a href="./">Volver al instrumento</a>
+<h1>Del sonido al motor</h1>
+<p>Motor en corte es un cuatro cilindros en línea que la música hace funcionar. Las lecturas de audio son <strong>Computed</strong>; los mapeos y rangos son <strong>Designed</strong>. No es una simulación termodinámica ni un detector de beats: las bandas miden <em>energía</em>.</p>
+<h2>Un frame, de principio a fin</h2>
+<ol>
+<li><strong>El navegador decodifica el archivo.</strong> Una URL Blob local alimenta un <code>HTMLAudioElement</code>. No se sube nada.</li>
+<li><strong>Web Audio mide.</strong> Elemento → <code>GainNode</code> → <code>AnalyserNode</code> → altavoces. La ganancia cambia lo que oyes y lo que ve el motor.</li>
+<li><strong>JavaScript calcula cuatro lecturas (Computed).</strong> RMS y energía de graves (35–250 Hz), medios (250–2000 Hz) y agudos (2–10 kHz), de 0 a 1.</li>
+<li><strong>Un seguidor de nivel (Designed) las hace relativas.</strong> Cada lectura se divide por su propio pico reciente, que cae con una constante de 8 s, con un suelo mínimo para no amplificar ruido. Así una pista tranquila también mueve el motor.</li>
+<li><strong>Una regla explícita detecta onsets.</strong> <code>src/rhythm.js</code> compara los graves relativos (sin suavizar) con su media reciente y marca un ataque cuando suben de golpe. Usa el tiempo del audio, no los frames. Precisión y latencia medidas en <code>docs/ONSETS.md</code>.</li>
+<li><strong>Rust suaviza y simula.</strong> El host guarda el estado (ángulo, rpm, calor, llama) y se lo pasa a Rust en cada frame. Rust devuelve el siguiente estado, siempre finito y acotado.</li>
+<li><strong>Three.js dibuja.</strong> El GLB (cigüeñal, bielas y pistones) se mueve con su propia animación en pausa, colocada según el ángulo. Bloque, culata, colector y bujías son geometría propia, abierta por un plano de recorte con depth test real.</li>
+</ol>
+<h2>Cada función de Rust, en lenguaje llano</h2>
+<div class="table"><table><thead><tr><th>Función</th><th>Qué hace</th><th>Rango (Designed)</th></tr></thead><tbody>
+<tr><td><code>smooth(previous, input, delta, tau)</code></td><td>Acerca el valor anterior al nuevo: tras <code>tau</code> segundos ha recorrido un 63 % del camino. Usa segundos, no frames.</td><td>0–1</td></tr>
+<tr><td><code>engine_rpm(previous, rms, delta, character)</code></td><td>Las revoluciones persiguen <code>900 + rms·6600</code>. Suben deprisa (más o menos según el carácter) y bajan despacio. Al pasar de 7200 el limitador las hace rebotar unas 250 rpm.</td><td>900–7500 rpm</td></tr>
+<tr><td><code>crank_advance(angle, rpm, media_delta)</code></td><td>Avanza el ciclo de cuatro tiempos con el tiempo del audio. Si el tiempo salta (seek, valores raros, más de 0,25 s) no avanza.</td><td>0–4π rad (720°)</td></tr>
+<tr><td><code>crank_seed(time)</code></td><td>Ángulo de arranque tras un salto o reinicio. El mismo tiempo da siempre el mismo ángulo; <code>crank_seed(0) = 0</code>.</td><td>0–4π rad</td></tr>
+<tr><td><code>crank_sync(angle, onset)</code></td><td>Con un onset detectado, lleva el cigüeñal al punto muerto superior de explosión más cercano (más 2°), así que el cilindro que toca explota con el golpe. Nunca salta más de 90°. Sin onset, no cambia nada.</td><td>0–4π rad</td></tr>
+<tr><td><code>combustion(angle, cylinder, bass)</code></td><td>Destello de cada cilindro justo tras su punto muerto superior, en orden 1‑3‑4‑2, que se apaga en unos 60°. Escala con <code>bass^1.5</code>. Cilindros fuera de 0–3 → 0.</td><td>0–1</td></tr>
+<tr><td><code>spark(high)</code></td><td>Chispas: nada por debajo de 0,15 de agudos; por encima, curva cuadrática.</td><td>0–1</td></tr>
+<tr><td><code>heat(previous, rms, delta)</code></td><td>Calor del colector: se calienta en ≈4 s y se enfría en ≈8 s.</td><td>0–1</td></tr>
+<tr><td><code>flame(previous, bass, rms, delta, character)</code></td><td>Llama del escape con histéresis: se enciende con graves y energía muy altos y no se apaga hasta que los graves bajan claramente. Así no parpadea.</td><td>0–1</td></tr>
+</tbody></table></div>
+<p>No hay estado global oculto ni asignación de memoria. Entradas <code>NaN</code>, infinitas o negativas se tratan como silencio. Los mismos tests se ejecutan en Rust nativo y sobre el binario Wasm.</p>
+<h2>Tiempo, pausa y saltos</h2>
+<p>El cigüeñal avanza con <code>media_delta = currentTime − tiempo anterior</code>. En pausa ese delta es 0, así que el motor se congela. Al saltar, reiniciar, cambiar de pista o volver de una pestaña oculta, el host reinicia el estado con <code>crank_seed(time)</code>, 900 rpm, calor 0 y llama 0. La cámara tiene su propio reloj y deriva despacio aunque el audio esté en pausa.</p>
+<h2>El módulo del visualizador</h2>
+<p><code>createVisualizer({ scene, THREE, features, options })</code> crea un único grupo <code>'Engine Cutaway'</code> y devuelve <code>update({ values, time, motionTime, delta, reducedMotion })</code>, <code>resize(...)</code> y <code>dispose()</code>. No toca el fondo, la cámara ni el bucle de animación del host. <code>dispose()</code> libera geometrías, materiales, texturas, mapas de sombra y el <code>AnimationMixer</code> exactamente una vez.</p>
+<pre><code>archivo → HTMLAudioElement → GainNode → AnalyserNode → features.js (Computed)
+        → seguidor de nivel (Designed) → Rust: smooth + simulación del motor
+        → values { angle, rpm, heat, flame, combustion[4], spark, cut, character }
+        → engine-cutaway.js → Three.js / WebGL2 (depth test + clippingPlanes)</code></pre>
+<footer><p>Modelo “Rigged 4-Cylinder Engine (FREE)” de david.gnzlv, CC BY 4.0. Plantilla X1 / Tidal Orrery de Rubén Vega Balbás, UDIT. Three.js, MIT.</p></footer>
+</body></html>

@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createBackdrop } from '../src/backdrop.js';
+
+test('backdrop: bounded uniforms, never culled, drawn first, disposed exactly once', () => {
+  const scene = new THREE.Scene();
+  const backdrop = createBackdrop(THREE);
+  scene.add(backdrop.mesh);
+  const { mesh } = backdrop;
+  assert.equal(mesh.frustumCulled, false);
+  assert.equal(mesh.renderOrder, -1);
+  assert.equal(mesh.material.depthWrite, false);
+  backdrop.update({ time: NaN, hue: 4, saturation: -1, energy: Infinity, heat: NaN, aspect: 0 });
+  const u = mesh.material.uniforms;
+  for (const name of ['uTime', 'uEnergy', 'uHeat', 'uAspect']) assert.ok(Number.isFinite(u[name].value), name);
+  assert.equal(u.uEnergy.value, 0);
+  assert.equal(u.uAspect.value, 1);
+  backdrop.update({ time: 2, hue: 0.03, saturation: 1, energy: 0.8, heat: 0.5, aspect: 1.5 });
+  const warm = u.uColor.value.getHex();
+  backdrop.update({ time: 2, hue: 0.75, saturation: 1, energy: 0.8, heat: 0.5, aspect: 1.5 });
+  assert.notEqual(u.uColor.value.getHex(), warm, 'the song colour reaches the backdrop');
+  let geometry = 0, material = 0;
+  mesh.geometry.addEventListener('dispose', () => geometry++);
+  mesh.material.addEventListener('dispose', () => material++);
+  backdrop.dispose();
+  backdrop.dispose();
+  assert.deepEqual([geometry, material], [1, 1]);
+  assert.equal(scene.children.length, 0);
+});
