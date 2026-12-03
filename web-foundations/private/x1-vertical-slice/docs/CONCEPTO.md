@@ -26,9 +26,3 @@ Las lecturas de audio son **Computed** (`src/features.js`, normalizadas 0–1). 
 **Carácter del motor (Designed):** Tranquilo, Deportivo o Carreras cambian en Rust la subida de rpm (0,5 / 0,25 / 0,12 s) y los umbrales de la llama (±0,1).
 
 **Lenguaje honesto:** RMS y bandas son *energía*. La interfaz nunca dice "beat". La intensidad de las explosiones sigue la energía de graves. Su *momento* lo decide la sincronía con **onsets detectados** (fase 8): una regla explícita de ataques, validada con señales sintéticas y medida en el navegador (`docs/ONSETS.md`). No es un seguidor de compás.
-
-## Boceto
-
-![Boceto conceptual](evidencia/boceto.png)
-
-<!-- TODO Iván: aportar docs/evidencia/boceto.png -->
